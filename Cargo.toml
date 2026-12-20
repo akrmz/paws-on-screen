@@ -49,6 +49,18 @@ windows = { version = "0.101.0", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+[package.metadata.deb]
+maintainer = "akrmz"
+copyright = "2026, akrmz"
+license-file = "LICENSE"
+extended-description = """PawsOnScreen is a tiny native desktop-pet world written in pure Rust.
+Cats and dogs roam the taskbar, chase critters, nap and play on your desktop.
+This Linux build is a preview: pets animate, but Windows-only overlay features
+(click-through, tray, hotkeys and cursor tracking) are not available."""
+depends = "$auto"
+section = "games"
+priority = "optional"
+
 [profile.release]
 opt-level = "z"
 lto = true

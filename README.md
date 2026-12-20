@@ -17,6 +17,19 @@ and get the zoomies together.
   have their own 27-frame atlas with hand-shaded 3D-style lighting (rim light, lit fur,
   base, shade, deep shadow), dithered contact shadows and a full pose set.
 
+## Download
+
+Ready-to-run installers are published on the
+[Releases page](https://github.com/akrmz/desktop-pets/releases/latest):
+
+- **Windows 11** — `PawsOnScreen-<version>-windows-x86_64.exe` (installer) or `.zip` (portable)
+- **macOS** — `.dmg` for Apple Silicon (`macos-arm64`) or Intel (`macos-x86_64`)
+- **Linux x86_64** — `.deb` package or `.tar.gz`
+
+Pushes of a `v*` tag (for example `v0.1.0`) build and publish all packages
+automatically via GitHub Actions. You can also run the **Release binaries**
+workflow manually and enter a version.
+
 ## Quick start
 
 ```sh
