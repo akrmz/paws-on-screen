@@ -1,0 +1,219 @@
+//! A tiny CPU pixel canvas with clipped fills and integer nearest-neighbor
+//! indexed-pattern blitting. All colors are `0x00RRGGBB`; `0` is reserved as
+//! the "transparent" sentinel inside lookup tables.
+
+use crate::math::Rect;
+
+#[derive(Debug)]
+pub struct Canvas<'a> {
+    pub pixels: &'a mut [u32],
+    pub width: i32,
+    pub height: i32,
+}
+
+impl<'a> Canvas<'a> {
+    pub fn new(pixels: &'a mut [u32], width: u32, height: u32) -> Self {
+        let width = width as i32;
+        let height = height as i32;
+        debug_assert!(pixels.len() >= width as usize * height as usize);
+        Self {
+            pixels,
+            width,
+            height,
+        }
+    }
+
+    pub fn fill(&mut self, color: u32) {
+        self.pixels.fill(color);
+    }
+
+    /// Fill a rectangle clipped to the canvas.
+    pub fn fill_rect(&mut self, rect: Rect, color: u32) {
+        let Some(r) = rect.clamp_to_screen(self.width, self.height) else {
+            return;
+        };
+        let w = self.width as usize;
+        for y in r.y..r.bottom() {
+            let start = y as usize * w + r.x as usize;
+            let end = start + r.w as usize;
+            self.pixels[start..end].fill(color);
+        }
+    }
+
+    #[inline]
+    pub fn put_pixel(&mut self, x: i32, y: i32, color: u32) {
+        if x >= 0 && y >= 0 && x < self.width && y < self.height {
+            self.pixels[y as usize * self.width as usize + x as usize] = color;
+        }
+    }
+
+    /// Blit an indexed ASCII pattern using a 256-entry color lookup (0 = skip).
+    ///
+    /// `x`/`y` are the top-left corner of the *unflipped* sprite. When
+    /// `flip_x` is true the pattern is mirrored horizontally around its own
+    /// width, so the same anchor keeps the sprite centered.
+    #[allow(clippy::too_many_arguments)]
+    pub fn blit_indexed(
+        &mut self,
+        pattern: &[&str],
+        lookup: &[u32; 256],
+        x: i32,
+        y: i32,
+        scale: i32,
+        flip_x: bool,
+    ) {
+        let scale = scale.max(1);
+        let rows = pattern.len() as i32;
+        let cols = pattern.first().map_or(0, |r| r.len()) as i32;
+        for (row_idx, row) in pattern.iter().enumerate() {
+            let py = y + row_idx as i32 * scale;
+            if py + scale <= 0 || py >= self.height {
+                continue;
+            }
+            for (col_idx, ch) in row.bytes().enumerate() {
+                if ch == b'.' || ch == b' ' {
+                    continue;
+                }
+                let color = lookup[ch as usize];
+                if color == 0 {
+                    continue;
+                }
+                let col = col_idx as i32;
+                let px = if flip_x {
+                    x + (cols - 1 - col) * scale
+                } else {
+                    x + col * scale
+                };
+                if px + scale <= 0 || px >= self.width {
+                    continue;
+                }
+                for dy in 0..scale {
+                    let yy = py + dy;
+                    if yy < 0 || yy >= self.height {
+                        continue;
+                    }
+                    let row_start = yy as usize * self.width as usize;
+                    for dx in 0..scale {
+                        let xx = px + dx;
+                        if xx >= 0 && xx < self.width {
+                            self.pixels[row_start + xx as usize] = color;
+                        }
+                    }
+                }
+            }
+        }
+        let _ = rows;
+    }
+
+    /// Draw a filled circle (clipped). `cx`/`cy`/`radius` are in pixels.
+    pub fn fill_circle(&mut self, cx: f32, cy: f32, radius: f32, color: u32) {
+        if radius <= 0.0 {
+            return;
+        }
+        let y0 = (cy - radius).floor() as i32;
+        let y1 = (cy + radius).ceil() as i32;
+        let r2 = radius * radius;
+        for y in y0..=y1 {
+            let dy = y as f32 + 0.5 - cy;
+            let inside = r2 - dy * dy;
+            if inside < 0.0 {
+                continue;
+            }
+            let dx = inside.sqrt();
+            let xa = (cx - dx).round() as i32;
+            let xb = (cx + dx).round() as i32 - 1;
+            if xb >= xa {
+                self.hline(xa, xb, y, color);
+            }
+        }
+    }
+
+    /// Draw a horizontal 1px line (clipped).
+    pub fn hline(&mut self, x0: i32, x1: i32, y: i32, color: u32) {
+        if y < 0 || y >= self.height {
+            return;
+        }
+        let x0 = x0.max(0);
+        let x1 = x1.min(self.width - 1);
+        if x1 < x0 {
+            return;
+        }
+        let start = y as usize * self.width as usize + x0 as usize;
+        let end = y as usize * self.width as usize + x1 as usize + 1;
+        self.pixels[start..end].fill(color);
+    }
+}
+
+/// Build a 256-entry color lookup table from ASCII role characters.
+pub fn lookup_from<F>(f: F) -> [u32; 256]
+where
+    F: Fn(u8) -> Option<u32>,
+{
+    let mut table = [0u32; 256];
+    for ch in 0u8..=127 {
+        if let Some(color) = f(ch) {
+            table[ch as usize] = color;
+        }
+    }
+    table
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fill_rect_clips_to_canvas() {
+        let mut pixels = vec![0u32; 20 * 10];
+        {
+            let mut canvas = Canvas::new(&mut pixels, 20, 10);
+            canvas.fill_rect(Rect::new(-5, -5, 10, 10), 0x00ff0000);
+            canvas.fill_rect(Rect::new(100, 100, 5, 5), 0x00ffffff);
+        }
+        assert_eq!(pixels[0], 0x00ff0000);
+        assert_eq!(pixels[4 * 20 + 4], 0x00ff0000);
+        assert_eq!(pixels[5 * 20 + 5], 0);
+        assert!(pixels.iter().all(|&p| p == 0 || p == 0x00ff0000));
+    }
+
+    #[test]
+    fn blit_scales_and_mirrors() {
+        let table = lookup_from(|ch| match ch {
+            b'x' => Some(0x00112233),
+            b'y' => Some(0x00445566),
+            _ => None,
+        });
+        let pattern = ["xy", ".x"];
+        let mut pixels = vec![0u32; 16 * 8];
+        {
+            let mut canvas = Canvas::new(&mut pixels, 16, 8);
+            canvas.blit_indexed(&pattern, &table, 0, 0, 2, false);
+        }
+        // Row 0: x at (0,0)-(1,1), y at (2,0)-(3,1); row 1: x at (2,2)-(3,3).
+        assert_eq!(pixels[0], 0x00112233);
+        assert_eq!(pixels[2], 0x00445566);
+        assert_eq!(pixels[2 * 16 + 2], 0x00112233);
+
+        let mut pixels2 = vec![0u32; 16 * 8];
+        {
+            let mut canvas2 = Canvas::new(&mut pixels2, 16, 8);
+            canvas2.blit_indexed(&pattern, &table, 0, 0, 2, true);
+        }
+        // Mirrored: y at cols 0-1, x at cols 2-3 on row 0; row 1 x at cols 0-1.
+        assert_eq!(pixels2[0], 0x00445566);
+        assert_eq!(pixels2[2], 0x00112233);
+        assert_eq!(pixels2[2 * 16], 0x00112233);
+    }
+
+    #[test]
+    fn blit_clips_negative_origins() {
+        let mut pixels = vec![0u32; 8 * 8];
+        {
+            let mut canvas = Canvas::new(&mut pixels, 8, 8);
+            let table = lookup_from(|ch| (ch == b'x').then_some(0x00abcdef));
+            canvas.blit_indexed(&["xx", "xx"], &table, -1, -1, 1, false);
+        }
+        assert_eq!(pixels[0], 0x00abcdef);
+        assert_eq!(pixels[1], 0);
+    }
+}

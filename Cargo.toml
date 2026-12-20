@@ -1,0 +1,49 @@
+[package]
+name = "paws-on-screen"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "PawsOnScreen - a tiny native desktop pet companion written in pure Rust"
+license = "MIT"
+repository = "https://example.invalid/paws-on-screen"
+default-run = "paws-on-screen"
+
+[[bin]]
+name = "paws-on-screen"
+path = "src/main.rs"
+
+[dependencies]
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
+softbuffer = { version = "0.4.8", default-features = false }
+tray-icon = { version = "0.28.0", default-features = false }
+muda = { version = "0.22.3", default-features = false }
+global-hotkey = "0.11.0"
+serde = { version = "1.0.230", features = ["derive"] }
+toml = "1.2"
+directories = "6.0"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101.0", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_LibraryLoader",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+incremental = false
+
+[profile.dev]
+opt-level = 1
+debug = 1

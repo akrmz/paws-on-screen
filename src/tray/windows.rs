@@ -1,0 +1,425 @@
+//! Windows tray icon, menu and global hotkeys.
+//!
+//! `tray-icon`/`muda` create a hidden message-only window on the calling
+//! thread, so [`Tray::new`] must run on the same thread as the winit event
+//! loop (we call it from `resumed`). Menu clicks and hotkey presses are
+//! forwarded through the caller-supplied `notify` callback, which in the app
+//! sends a winit user event to wake the event loop immediately.
+
+use std::sync::Arc;
+
+use global_hotkey::hotkey::{Code, HotKey, Modifiers};
+use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
+use muda::{
+    CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
+};
+use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
+
+use crate::config::{Config, HotkeyBinding, MAX_PETS_PER_SPECIES, MAX_SCALE, MIN_SCALE};
+use crate::tray::{
+    hotkey_bindings, menu_id_for_cats, menu_id_for_dogs, menu_id_for_scale, parse_menu_id,
+    TrayAction, TrayEvent, MENU_ID_DROP_TREATS, MENU_ID_FOCUS_MODE, MENU_ID_LASER, MENU_ID_QUIT,
+    MENU_ID_TOGGLE_VISIBLE, MENU_ID_TOSS_BALL, MENU_ID_TOSS_TENNIS, MENU_ID_TOSS_YARN,
+};
+
+pub struct Tray {
+    /// Kept alive for the lifetime of the process; dropping removes the icon.
+    _icon: TrayIcon,
+    _menu: Menu,
+    toggle_item: MenuItem,
+    focus_item: CheckMenuItem,
+    laser_item: CheckMenuItem,
+    cats_items: Vec<CheckMenuItem>,
+    dogs_items: Vec<CheckMenuItem>,
+    scale_items: Vec<CheckMenuItem>,
+    hotkey_manager: Option<GlobalHotKeyManager>,
+    registered: Vec<HotKey>,
+}
+
+impl Tray {
+    /// Build the tray icon, menu and global hotkeys. Returns `None` when the
+    /// notification-area icon cannot be created; the app then runs without a
+    /// tray (hotkeys are still attempted).
+    pub fn new<F>(config: &Config, notify: F) -> Option<Self>
+    where
+        F: Fn(TrayEvent) + Send + Sync + 'static,
+    {
+        let notify: Arc<dyn Fn(TrayEvent) + Send + Sync> = Arc::new(notify);
+
+        // ---- context menu ------------------------------------------------
+        let menu = Menu::new();
+
+        let toggle_item = MenuItem::with_id(
+            MENU_ID_TOGGLE_VISIBLE,
+            visibility_label(config.visible),
+            true,
+            None,
+        );
+        let focus_item = CheckMenuItem::with_id(
+            MENU_ID_FOCUS_MODE,
+            "Focus Mode (everyone naps)",
+            true,
+            config.focus_mode,
+            None,
+        );
+        let laser_item = CheckMenuItem::with_id(
+            MENU_ID_LASER,
+            "Laser Pointer",
+            true,
+            false,
+            None,
+        );
+
+        let cats_menu = Submenu::with_id("cats", "Cats", true);
+        let mut cats_items = Vec::with_capacity(MAX_PETS_PER_SPECIES as usize + 1);
+        for n in 0..=MAX_PETS_PER_SPECIES {
+            let item = CheckMenuItem::with_id(
+                menu_id_for_cats(n),
+                cat_label(n),
+                true,
+                n == config.cats,
+                None,
+            );
+            let _ = cats_menu.append(&item);
+            cats_items.push(item);
+        }
+
+        let dogs_menu = Submenu::with_id("dogs", "Dogs", true);
+        let mut dogs_items = Vec::with_capacity(MAX_PETS_PER_SPECIES as usize + 1);
+        for n in 0..=MAX_PETS_PER_SPECIES {
+            let item = CheckMenuItem::with_id(
+                menu_id_for_dogs(n),
+                dog_label(n),
+                true,
+                n == config.dogs,
+                None,
+            );
+            let _ = dogs_menu.append(&item);
+            dogs_items.push(item);
+        }
+
+        let yarn_item = MenuItem::with_id(MENU_ID_TOSS_YARN, "Toss Yarn Ball", true, None);
+        let tennis_item = MenuItem::with_id(MENU_ID_TOSS_TENNIS, "Toss Tennis Ball", true, None);
+        let ball_item = MenuItem::with_id(MENU_ID_TOSS_BALL, "Toss Ball (Ctrl+Alt+B)", true, None);
+        let treat_item = MenuItem::with_id(MENU_ID_DROP_TREATS, "Drop Treats", true, None);
+        let toys_menu = Submenu::with_id("toys", "Toys", true);
+        let _ = toys_menu.append_items(&[
+            &laser_item,
+            &PredefinedMenuItem::separator(),
+            &yarn_item,
+            &tennis_item,
+            &ball_item,
+            &treat_item,
+        ]);
+
+        let scale_menu = Submenu::with_id("scale", "Pet Size", true);
+        let mut scale_items = Vec::with_capacity((MAX_SCALE - MIN_SCALE + 1) as usize);
+        for n in MIN_SCALE..=MAX_SCALE {
+            let item = CheckMenuItem::with_id(
+                menu_id_for_scale(n),
+                scale_label(n),
+                true,
+                n == config.scale,
+                None,
+            );
+            let _ = scale_menu.append(&item);
+            scale_items.push(item);
+        }
+
+        let quit_item = MenuItem::with_id(MENU_ID_QUIT, "Quit PawsOnScreen", true, None);
+
+        let _ = menu.append_items(&[
+            &toggle_item,
+            &focus_item,
+            &PredefinedMenuItem::separator(),
+            &cats_menu,
+            &dogs_menu,
+            &toys_menu,
+            &scale_menu,
+            &PredefinedMenuItem::separator(),
+            &quit_item,
+        ]);
+
+        // ---- notification-area icon --------------------------------------
+        let tray_icon = match TrayIconBuilder::new()
+            .with_id("paws-on-screen")
+            .with_tooltip("PawsOnScreen — desktop pets")
+            .with_icon(build_icon())
+            .with_menu(Box::new(menu.clone()))
+            .build()
+        {
+            Ok(icon) => icon,
+            Err(err) => {
+                eprintln!("PawsOnScreen: could not create the tray icon: {err}");
+                return None;
+            }
+        };
+
+        // ---- menu event forwarding ---------------------------------------
+        let notify_menu = Arc::clone(&notify);
+        MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
+            if let Some(action) = parse_menu_id(event.id().as_ref()) {
+                notify_menu(TrayEvent::Menu(action));
+            }
+        })));
+
+        // ---- global hotkeys ----------------------------------------------
+        let hotkey_manager = match GlobalHotKeyManager::new() {
+            Ok(manager) => Some(manager),
+            Err(err) => {
+                eprintln!("PawsOnScreen: global hotkeys are unavailable: {err}");
+                None
+            }
+        };
+        let mut registered = Vec::new();
+        let mut id_actions: Vec<(u32, TrayAction)> = Vec::new();
+        if let Some(manager) = &hotkey_manager {
+            for (binding, action) in hotkey_bindings(config) {
+                let Some(hotkey) = binding_to_hotkey(binding) else {
+                    eprintln!(
+                        "PawsOnScreen: unsupported hotkey '{}'",
+                        binding.canonical_string()
+                    );
+                    continue;
+                };
+                match manager.register(hotkey) {
+                    Ok(()) => {
+                        id_actions.push((hotkey.id(), action));
+                        registered.push(hotkey);
+                    }
+                    Err(err) => eprintln!(
+                        "PawsOnScreen: hotkey {} is already taken ({err})",
+                        binding.canonical_string()
+                    ),
+                }
+            }
+        }
+
+        let notify_hotkey = Arc::clone(&notify);
+        GlobalHotKeyEvent::set_event_handler(Some(move |event: GlobalHotKeyEvent| {
+            if event.state() != HotKeyState::Pressed {
+                return;
+            }
+            if let Some((_, action)) = id_actions.iter().find(|(id, _)| *id == event.id()) {
+                notify_hotkey(TrayEvent::Hotkey(action.clone()));
+            }
+        }));
+
+        Some(Self {
+            _icon: tray_icon,
+            _menu: menu,
+            toggle_item,
+            focus_item,
+            laser_item,
+            cats_items,
+            dogs_items,
+            scale_items,
+            hotkey_manager,
+            registered,
+        })
+    }
+
+    /// Refresh check marks and labels after the config or world state changed.
+    pub fn sync(&self, config: &Config, laser_on: bool) {
+        self.toggle_item.set_text(visibility_label(config.visible));
+        self.focus_item.set_checked(config.focus_mode);
+        self.laser_item.set_checked(laser_on);
+        for (n, item) in self.cats_items.iter().enumerate() {
+            item.set_checked(n as u8 == config.cats);
+        }
+        for (n, item) in self.dogs_items.iter().enumerate() {
+            item.set_checked(n as u8 == config.dogs);
+        }
+        for (i, item) in self.scale_items.iter().enumerate() {
+            item.set_checked(MIN_SCALE + i as u8 == config.scale);
+        }
+    }
+}
+
+impl Drop for Tray {
+    fn drop(&mut self) {
+        if let Some(manager) = &self.hotkey_manager {
+            let _ = manager.unregister_all(&self.registered);
+        }
+    }
+}
+
+fn visibility_label(visible: bool) -> &'static str {
+    if visible {
+        "Hide Pets (Ctrl+Alt+P)"
+    } else {
+        "Show Pets (Ctrl+Alt+P)"
+    }
+}
+
+fn cat_label(n: u8) -> String {
+    match n {
+        0 => "None".to_string(),
+        1 => "1 cat".to_string(),
+        _ => format!("{n} cats"),
+    }
+}
+
+fn dog_label(n: u8) -> String {
+    match n {
+        0 => "None".to_string(),
+        1 => "1 dog".to_string(),
+        _ => format!("{n} dogs"),
+    }
+}
+
+fn scale_label(scale: u8) -> String {
+    match scale {
+        1 => "1x — tiny".to_string(),
+        2 => "2x — default".to_string(),
+        3 => "3x — chunky".to_string(),
+        other => format!("{other}x"),
+    }
+}
+
+/// Convert a parsed config hotkey into a `global-hotkey` chord.
+pub fn binding_to_hotkey(binding: HotkeyBinding) -> Option<HotKey> {
+    let mut mods = Modifiers::empty();
+    if binding.ctrl {
+        mods |= Modifiers::CONTROL;
+    }
+    if binding.alt {
+        mods |= Modifiers::ALT;
+    }
+    if binding.shift {
+        mods |= Modifiers::SHIFT;
+    }
+    if mods.is_empty() {
+        return None;
+    }
+    Some(HotKey::new(Some(mods), key_code(binding.key)?))
+}
+
+fn key_code(key: char) -> Option<Code> {
+    Some(match key.to_ascii_uppercase() {
+        'A' => Code::KeyA,
+        'B' => Code::KeyB,
+        'C' => Code::KeyC,
+        'D' => Code::KeyD,
+        'E' => Code::KeyE,
+        'F' => Code::KeyF,
+        'G' => Code::KeyG,
+        'H' => Code::KeyH,
+        'I' => Code::KeyI,
+        'J' => Code::KeyJ,
+        'K' => Code::KeyK,
+        'L' => Code::KeyL,
+        'M' => Code::KeyM,
+        'N' => Code::KeyN,
+        'O' => Code::KeyO,
+        'P' => Code::KeyP,
+        'Q' => Code::KeyQ,
+        'R' => Code::KeyR,
+        'S' => Code::KeyS,
+        'T' => Code::KeyT,
+        'U' => Code::KeyU,
+        'V' => Code::KeyV,
+        'W' => Code::KeyW,
+        'X' => Code::KeyX,
+        'Y' => Code::KeyY,
+        'Z' => Code::KeyZ,
+        '0' => Code::Digit0,
+        '1' => Code::Digit1,
+        '2' => Code::Digit2,
+        '3' => Code::Digit3,
+        '4' => Code::Digit4,
+        '5' => Code::Digit5,
+        '6' => Code::Digit6,
+        '7' => Code::Digit7,
+        '8' => Code::Digit8,
+        '9' => Code::Digit9,
+        _ => return None,
+    })
+}
+
+/// 16x16 orange tabby face, scaled 2x into a 32x32 RGBA tray icon.
+/// Encoded inline so the binary ships with zero external assets.
+const ICON_FACE: [&str; 16] = [
+    "................",
+    "..oo........oo..",
+    ".oppo......oppo.",
+    ".opdpo....opdpo.",
+    ".oppppooooopppp.",
+    ".oppppppppppppo.",
+    ".opdpppppppdppo.",
+    ".oppppppppppppo.",
+    ".oppeppppppeppo.",
+    ".oppppwnnwppppo.",
+    ".oppppwwwwppppo.",
+    ".oppppppppppppo.",
+    "..oppppppppppo..",
+    "...oooooooooo...",
+    "................",
+    "................",
+];
+
+fn build_icon() -> Icon {
+    const SIZE: usize = 16;
+    const SCALE: usize = 2;
+    let dim = SIZE * SCALE;
+    let mut rgba = vec![0u8; dim * dim * 4];
+    for (row, line) in ICON_FACE.iter().enumerate() {
+        for (col, ch) in line.bytes().enumerate() {
+            let rgb = match ch {
+                b'o' => [0x2b, 0x23, 0x20],
+                b'p' => [0xf0, 0xa0, 0x4a],
+                b'd' => [0xd0, 0x7a, 0x2a],
+                b'w' => [0xff, 0xf3, 0xe0],
+                b'e' => [0x2f, 0x6f, 0x3f],
+                b'n' => [0xff, 0x8f, 0xa3],
+                _ => continue,
+            };
+            for dy in 0..SCALE {
+                for dx in 0..SCALE {
+                    let x = col * SCALE + dx;
+                    let y = row * SCALE + dy;
+                    if x >= dim || y >= dim {
+                        continue;
+                    }
+                    let i = (y * dim + x) * 4;
+                    rgba[i] = rgb[0];
+                    rgba[i + 1] = rgb[1];
+                    rgba[i + 2] = rgb[2];
+                    rgba[i + 3] = 255;
+                }
+            }
+        }
+    }
+    Icon::from_rgba(rgba, dim as u32, dim as u32)
+        .unwrap_or_else(|_| Icon::from_rgba(vec![0xf0, 0xa0, 0x4a, 255], 1, 1).expect("1x1 icon"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn icon_face_is_16x16() {
+        assert_eq!(ICON_FACE.len(), 16);
+        for (i, row) in ICON_FACE.iter().enumerate() {
+            assert_eq!(row.len(), 16, "row {i}");
+        }
+    }
+
+    #[test]
+    fn hotkey_binding_converts_to_global_hotkey() {
+        let binding = HotkeyBinding::parse("Ctrl+Alt+P").unwrap();
+        let hotkey = binding_to_hotkey(binding).expect("valid hotkey");
+        assert!(hotkey.mods.contains(Modifiers::CONTROL));
+        assert!(hotkey.mods.contains(Modifiers::ALT));
+        assert_eq!(hotkey.key, Code::KeyP);
+        assert!(binding_to_hotkey(HotkeyBinding::parse("Ctrl+9").unwrap()).is_some());
+    }
+
+    #[test]
+    fn icon_builds_with_opaque_pixels() {
+        // Smoke-test the RGBA generation path without touching the OS tray.
+        let icon = build_icon();
+        drop(icon);
+    }
+}

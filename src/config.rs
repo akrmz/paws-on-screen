@@ -1,0 +1,351 @@
+//! Persistent user settings, stored as TOML in the OS config directory.
+
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+pub const MAX_PETS_PER_SPECIES: u8 = 12;
+pub const MIN_SCALE: u8 = 1;
+pub const MAX_SCALE: u8 = 3;
+
+pub const DEFAULT_TOGGLE_VISIBLE: &str = "Ctrl+Alt+P";
+pub const DEFAULT_TOGGLE_LASER: &str = "Ctrl+Alt+L";
+pub const DEFAULT_TOSS_BALL: &str = "Ctrl+Alt+B";
+
+/// A parsed hotkey chord such as `Ctrl+Alt+P`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HotkeyBinding {
+    pub ctrl: bool,
+    pub alt: bool,
+    pub shift: bool,
+    /// Uppercase ASCII letter or digit.
+    pub key: char,
+}
+
+impl HotkeyBinding {
+    pub fn parse(input: &str) -> Option<Self> {
+        let mut ctrl = false;
+        let mut alt = false;
+        let mut shift = false;
+        let mut key = None;
+
+        for raw in input.split('+') {
+            let part = raw.trim();
+            if part.is_empty() {
+                continue;
+            }
+            match part.to_ascii_lowercase().as_str() {
+                "ctrl" | "control" => ctrl = true,
+                "alt" => alt = true,
+                "shift" => shift = true,
+                "win" | "super" | "meta" => {}
+                other => {
+                    let mut chars = other.chars();
+                    let ch = chars.next()?;
+                    if chars.next().is_some() || !ch.is_ascii_alphanumeric() {
+                        return None;
+                    }
+                    if key.is_some() {
+                        return None;
+                    }
+                    key = Some(ch.to_ascii_uppercase());
+                }
+            }
+        }
+
+        let key = key?;
+        if !(ctrl || alt || shift) {
+            // Require at least one modifier so a stray letter cannot grab the whole desktop.
+            return None;
+        }
+        Some(Self {
+            ctrl,
+            alt,
+            shift,
+            key,
+        })
+    }
+
+    pub fn canonical_string(&self) -> String {
+        let mut out = String::new();
+        if self.ctrl {
+            out.push_str("Ctrl+");
+        }
+        if self.alt {
+            out.push_str("Alt+");
+        }
+        if self.shift {
+            out.push_str("Shift+");
+        }
+        out.push(self.key);
+        out
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HotkeyConfig {
+    pub toggle_visible: String,
+    pub toggle_laser: String,
+    pub toss_ball: String,
+}
+
+impl Default for HotkeyConfig {
+    fn default() -> Self {
+        Self {
+            toggle_visible: DEFAULT_TOGGLE_VISIBLE.to_string(),
+            toggle_laser: DEFAULT_TOGGLE_LASER.to_string(),
+            toss_ball: DEFAULT_TOSS_BALL.to_string(),
+        }
+    }
+}
+
+impl HotkeyConfig {
+    pub fn binding_toggle_visible(&self) -> HotkeyBinding {
+        HotkeyBinding::parse(&self.toggle_visible)
+            .or_else(|| HotkeyBinding::parse(DEFAULT_TOGGLE_VISIBLE))
+            .expect("default hotkey is valid")
+    }
+
+    pub fn binding_toggle_laser(&self) -> HotkeyBinding {
+        HotkeyBinding::parse(&self.toggle_laser)
+            .or_else(|| HotkeyBinding::parse(DEFAULT_TOGGLE_LASER))
+            .expect("default hotkey is valid")
+    }
+
+    pub fn binding_toss_ball(&self) -> HotkeyBinding {
+        HotkeyBinding::parse(&self.toss_ball)
+            .or_else(|| HotkeyBinding::parse(DEFAULT_TOSS_BALL))
+            .expect("default hotkey is valid")
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    /// Number of cats, 0..=12.
+    pub cats: u8,
+    /// Number of dogs, 0..=12.
+    pub dogs: u8,
+    /// Pixel-art scale: 1, 2 or 3.
+    pub scale: u8,
+    /// Focus mode: pets nap, no critters or zoomies.
+    pub focus_mode: bool,
+    /// Whether the overlay is currently visible. Persisted so the app restarts quietly.
+    pub visible: bool,
+    pub hotkeys: HotkeyConfig,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            cats: 2,
+            dogs: 1,
+            scale: 2,
+            focus_mode: false,
+            visible: true,
+            hotkeys: HotkeyConfig::default(),
+        }
+    }
+}
+
+impl Config {
+    /// Clamp all values into supported ranges and repair invalid hotkey strings.
+    pub fn sanitized(mut self) -> Self {
+        self.cats = self.cats.min(MAX_PETS_PER_SPECIES);
+        self.dogs = self.dogs.min(MAX_PETS_PER_SPECIES);
+        self.scale = self.scale.clamp(MIN_SCALE, MAX_SCALE);
+
+        if HotkeyBinding::parse(&self.hotkeys.toggle_visible).is_none() {
+            self.hotkeys.toggle_visible = DEFAULT_TOGGLE_VISIBLE.to_string();
+        }
+        if HotkeyBinding::parse(&self.hotkeys.toggle_laser).is_none() {
+            self.hotkeys.toggle_laser = DEFAULT_TOGGLE_LASER.to_string();
+        }
+        if HotkeyBinding::parse(&self.hotkeys.toss_ball).is_none() {
+            self.hotkeys.toss_ball = DEFAULT_TOSS_BALL.to_string();
+        }
+        self
+    }
+
+    pub fn validate(&mut self) {
+        *self = std::mem::take(self).sanitized();
+    }
+
+    pub fn from_toml(text: &str) -> Result<Self, toml::de::Error> {
+        toml::from_str::<Config>(text).map(Config::sanitized)
+    }
+
+    pub fn to_toml(&self) -> String {
+        toml::to_string_pretty(self).unwrap_or_default()
+    }
+
+    /// Load from `path`; missing or corrupt files fall back to defaults.
+    pub fn load_from(path: &Path) -> Self {
+        match fs::read_to_string(path) {
+            Ok(text) => match Self::from_toml(&text) {
+                Ok(cfg) => cfg,
+                Err(err) => {
+                    eprintln!(
+                        "PawsOnScreen: ignoring invalid config at {}: {err}",
+                        path.display()
+                    );
+                    Self::default()
+                }
+            },
+            Err(_) => Self::default(),
+        }
+    }
+
+    pub fn save_to(&self, path: &Path) -> std::io::Result<()> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(path, self.clone().sanitized().to_toml())
+    }
+}
+
+/// Default config file path in the OS config directory.
+pub fn default_config_path() -> Option<PathBuf> {
+    directories::ProjectDirs::from("com", "PawsOnScreen", "PawsOnScreen")
+        .map(|dirs| dirs.config_dir().join("config.toml"))
+}
+
+pub fn load_config() -> Config {
+    default_config_path()
+        .map(|path| Config::load_from(&path))
+        .unwrap_or_default()
+}
+
+pub fn save_config(config: &Config) {
+    let Some(path) = default_config_path() else {
+        return;
+    };
+    if let Err(err) = config.save_to(&path) {
+        eprintln!(
+            "PawsOnScreen: could not save config to {}: {err}",
+            path.display()
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_match_product_spec() {
+        let cfg = Config::default();
+        assert_eq!(cfg.cats, 2);
+        assert_eq!(cfg.dogs, 1);
+        assert_eq!(cfg.scale, 2);
+        assert!(!cfg.focus_mode);
+        assert_eq!(cfg.hotkeys.toggle_visible, "Ctrl+Alt+P");
+        assert_eq!(cfg.hotkeys.toggle_laser, "Ctrl+Alt+L");
+        assert_eq!(cfg.hotkeys.toss_ball, "Ctrl+Alt+B");
+    }
+
+    #[test]
+    fn toml_round_trip() {
+        let cfg = Config {
+            cats: 7,
+            dogs: 4,
+            scale: 3,
+            focus_mode: true,
+            visible: false,
+            hotkeys: HotkeyConfig {
+                toggle_visible: "Ctrl+Shift+P".into(),
+                ..HotkeyConfig::default()
+            },
+        };
+        let text = cfg.to_toml();
+        let parsed = Config::from_toml(&text).unwrap();
+        assert_eq!(parsed, cfg.sanitized());
+    }
+
+    #[test]
+    fn partial_toml_uses_defaults_for_missing_fields() {
+        let parsed = Config::from_toml("cats = 5\nfocus_mode = true\n").unwrap();
+        assert_eq!(parsed.cats, 5);
+        assert_eq!(parsed.dogs, 1);
+        assert_eq!(parsed.scale, 2);
+        assert!(parsed.focus_mode);
+        assert_eq!(parsed.hotkeys.toggle_visible, "Ctrl+Alt+P");
+    }
+
+    #[test]
+    fn sanitize_clamps_counts_scale_and_bad_hotkeys() {
+        let cfg = Config {
+            cats: 200,
+            dogs: 99,
+            scale: 0,
+            focus_mode: false,
+            visible: true,
+            hotkeys: HotkeyConfig {
+                toggle_visible: "P".into(), // no modifier -> invalid
+                toggle_laser: "ctrl + alt + l".into(),
+                toss_ball: "Bogus+Key".into(),
+            },
+        }
+        .sanitized();
+        assert_eq!(cfg.cats, 12);
+        assert_eq!(cfg.dogs, 12);
+        assert_eq!(cfg.scale, 1);
+        assert_eq!(cfg.hotkeys.toggle_visible, "Ctrl+Alt+P");
+        assert_eq!(cfg.hotkeys.toggle_laser, "ctrl + alt + l");
+        assert_eq!(cfg.hotkeys.toss_ball, "Ctrl+Alt+B");
+
+        let high = Config {
+            scale: 9,
+            ..Config::default()
+        }
+        .sanitized();
+        assert_eq!(high.scale, 3);
+    }
+
+    #[test]
+    fn hotkey_binding_parses_chords() {
+        let b = HotkeyBinding::parse("ctrl + alt + l").unwrap();
+        assert_eq!(
+            b,
+            HotkeyBinding {
+                ctrl: true,
+                alt: true,
+                shift: false,
+                key: 'L'
+            }
+        );
+        assert_eq!(b.canonical_string(), "Ctrl+Alt+L");
+        assert_eq!(HotkeyBinding::parse("Ctrl+Shift+7").unwrap().key, '7');
+        assert!(HotkeyBinding::parse("Ctrl+Alt").is_none());
+        assert!(HotkeyBinding::parse("P").is_none());
+        assert!(HotkeyBinding::parse("Ctrl+Alt+PP").is_none());
+        assert!(HotkeyBinding::parse("Ctrl+Alt+!").is_none());
+    }
+
+    #[test]
+    fn load_missing_and_corrupt_files_fall_back() {
+        let dir = std::env::temp_dir().join(format!(
+            "paws-on-screen-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let path = dir.join("config.toml");
+        assert_eq!(Config::load_from(&path), Config::default());
+
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(&path, "cats = [not valid").unwrap();
+        assert_eq!(Config::load_from(&path), Config::default());
+
+        let cfg = Config {
+            cats: 9,
+            ..Config::default()
+        };
+        cfg.save_to(&path).unwrap();
+        assert_eq!(Config::load_from(&path).cats, 9);
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

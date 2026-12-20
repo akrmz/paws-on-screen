@@ -1,0 +1,186 @@
+//! System tray icon, native context menu and global hotkeys.
+//!
+//! [`TrayAction`] and [`TrayEvent`] are OS-agnostic so the application loop can
+//! route menu clicks and hotkey presses identically. The native plumbing lives
+//! in the platform submodule: on Windows it uses `tray-icon` + `muda` for the
+//! notification-area icon and menu, and `global-hotkey` for the shortcuts. On
+//! other targets a no-op [`Tray`] keeps the crate compiling for headless tests.
+
+use crate::config::{Config, HotkeyBinding, MAX_PETS_PER_SPECIES, MAX_SCALE, MIN_SCALE};
+
+pub const MENU_ID_TOGGLE_VISIBLE: &str = "toggle-visible";
+pub const MENU_ID_FOCUS_MODE: &str = "focus-mode";
+pub const MENU_ID_LASER: &str = "toggle-laser";
+pub const MENU_ID_TOSS_YARN: &str = "toss-yarn";
+pub const MENU_ID_TOSS_TENNIS: &str = "toss-tennis";
+pub const MENU_ID_TOSS_BALL: &str = "toss-ball";
+pub const MENU_ID_DROP_TREATS: &str = "drop-treats";
+pub const MENU_ID_QUIT: &str = "quit";
+pub const MENU_ID_CATS_PREFIX: &str = "cats-";
+pub const MENU_ID_DOGS_PREFIX: &str = "dogs-";
+pub const MENU_ID_SCALE_PREFIX: &str = "scale-";
+
+/// A user intent coming from the tray menu or a global hotkey.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TrayAction {
+    /// Show or hide the overlay (Ctrl+Alt+P by default).
+    ToggleVisible,
+    /// Flip focus mode: pets nap, critters and toys are cleared.
+    ToggleFocusMode,
+    SetCats(u8),
+    SetDogs(u8),
+    /// Toggle the laser pointer (Ctrl+Alt+L by default).
+    ToggleLaser,
+    TossYarn,
+    TossTennis,
+    /// Toss whichever ball suits the current cast (Ctrl+Alt+B by default).
+    TossBall,
+    DropTreats,
+    SetScale(u8),
+    Quit,
+}
+
+/// An event delivered by the native tray/hotkey layer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TrayEvent {
+    Menu(TrayAction),
+    Hotkey(TrayAction),
+}
+
+pub fn menu_id_for_cats(count: u8) -> String {
+    format!("{MENU_ID_CATS_PREFIX}{count}")
+}
+
+pub fn menu_id_for_dogs(count: u8) -> String {
+    format!("{MENU_ID_DOGS_PREFIX}{count}")
+}
+
+pub fn menu_id_for_scale(scale: u8) -> String {
+    format!("{MENU_ID_SCALE_PREFIX}{scale}")
+}
+
+/// Translate a `muda` menu id back into a [`TrayAction`].
+/// Out-of-range counts/scales and unknown ids are rejected.
+pub fn parse_menu_id(id: &str) -> Option<TrayAction> {
+    match id {
+        MENU_ID_TOGGLE_VISIBLE => Some(TrayAction::ToggleVisible),
+        MENU_ID_FOCUS_MODE => Some(TrayAction::ToggleFocusMode),
+        MENU_ID_LASER => Some(TrayAction::ToggleLaser),
+        MENU_ID_TOSS_YARN => Some(TrayAction::TossYarn),
+        MENU_ID_TOSS_TENNIS => Some(TrayAction::TossTennis),
+        MENU_ID_TOSS_BALL => Some(TrayAction::TossBall),
+        MENU_ID_DROP_TREATS => Some(TrayAction::DropTreats),
+        MENU_ID_QUIT => Some(TrayAction::Quit),
+        other => {
+            if let Some(rest) = other.strip_prefix(MENU_ID_CATS_PREFIX) {
+                rest.parse::<u8>()
+                    .ok()
+                    .filter(|n| *n <= MAX_PETS_PER_SPECIES)
+                    .map(TrayAction::SetCats)
+            } else if let Some(rest) = other.strip_prefix(MENU_ID_DOGS_PREFIX) {
+                rest.parse::<u8>()
+                    .ok()
+                    .filter(|n| *n <= MAX_PETS_PER_SPECIES)
+                    .map(TrayAction::SetDogs)
+            } else if let Some(rest) = other.strip_prefix(MENU_ID_SCALE_PREFIX) {
+                rest.parse::<u8>()
+                    .ok()
+                    .filter(|n| (MIN_SCALE..=MAX_SCALE).contains(n))
+                    .map(TrayAction::SetScale)
+            } else {
+                None
+            }
+        }
+    }
+}
+
+/// The three global hotkeys, in registration order, paired with their actions.
+pub fn hotkey_bindings(config: &Config) -> [(HotkeyBinding, TrayAction); 3] {
+    [
+        (
+            config.hotkeys.binding_toggle_visible(),
+            TrayAction::ToggleVisible,
+        ),
+        (
+            config.hotkeys.binding_toggle_laser(),
+            TrayAction::ToggleLaser,
+        ),
+        (config.hotkeys.binding_toss_ball(), TrayAction::TossBall),
+    ]
+}
+
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use windows::Tray;
+
+#[cfg(not(windows))]
+mod fallback;
+#[cfg(not(windows))]
+pub use fallback::Tray;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::{HotkeyBinding, MAX_PETS_PER_SPECIES};
+
+    #[test]
+    fn fixed_menu_ids_round_trip() {
+        let cases = [
+            (MENU_ID_TOGGLE_VISIBLE, TrayAction::ToggleVisible),
+            (MENU_ID_FOCUS_MODE, TrayAction::ToggleFocusMode),
+            (MENU_ID_LASER, TrayAction::ToggleLaser),
+            (MENU_ID_TOSS_YARN, TrayAction::TossYarn),
+            (MENU_ID_TOSS_TENNIS, TrayAction::TossTennis),
+            (MENU_ID_TOSS_BALL, TrayAction::TossBall),
+            (MENU_ID_DROP_TREATS, TrayAction::DropTreats),
+            (MENU_ID_QUIT, TrayAction::Quit),
+        ];
+        for (id, action) in cases {
+            assert_eq!(parse_menu_id(id), Some(action), "id {id}");
+        }
+    }
+
+    #[test]
+    fn count_and_scale_ids_are_range_checked() {
+        for n in 0..=MAX_PETS_PER_SPECIES {
+            assert_eq!(parse_menu_id(&menu_id_for_cats(n)), Some(TrayAction::SetCats(n)));
+            assert_eq!(parse_menu_id(&menu_id_for_dogs(n)), Some(TrayAction::SetDogs(n)));
+        }
+        for n in MIN_SCALE..=MAX_SCALE {
+            assert_eq!(parse_menu_id(&menu_id_for_scale(n)), Some(TrayAction::SetScale(n)));
+        }
+        assert_eq!(parse_menu_id("cats-13"), None);
+        assert_eq!(parse_menu_id("dogs-13"), None);
+        assert_eq!(parse_menu_id("scale-0"), None);
+        assert_eq!(parse_menu_id("scale-4"), None);
+        assert_eq!(parse_menu_id("cats-"), None);
+        assert_eq!(parse_menu_id("cats-x"), None);
+        assert_eq!(parse_menu_id("nonsense"), None);
+        assert_eq!(parse_menu_id(""), None);
+    }
+
+    #[test]
+    fn default_hotkeys_map_to_expected_actions() {
+        let config = Config::default();
+        let bindings = hotkey_bindings(&config);
+        assert_eq!(bindings[0].0, HotkeyBinding::parse("Ctrl+Alt+P").unwrap());
+        assert_eq!(bindings[0].1, TrayAction::ToggleVisible);
+        assert_eq!(bindings[1].0, HotkeyBinding::parse("Ctrl+Alt+L").unwrap());
+        assert_eq!(bindings[1].1, TrayAction::ToggleLaser);
+        assert_eq!(bindings[2].0, HotkeyBinding::parse("Ctrl+Alt+B").unwrap());
+        assert_eq!(bindings[2].1, TrayAction::TossBall);
+    }
+
+    #[test]
+    fn custom_hotkeys_are_honoured() {
+        let mut config = Config::default();
+        config.hotkeys.toggle_visible = "Shift+Ctrl+H".into();
+        config.hotkeys.toggle_laser = "Alt+Q".into();
+        config.hotkeys.toss_ball = "Ctrl+9".into();
+        let bindings = hotkey_bindings(&config);
+        assert_eq!(bindings[0].0, HotkeyBinding::parse("Shift+Ctrl+H").unwrap());
+        assert_eq!(bindings[1].0, HotkeyBinding::parse("Alt+Q").unwrap());
+        assert_eq!(bindings[2].0, HotkeyBinding::parse("Ctrl+9").unwrap());
+    }
+}
