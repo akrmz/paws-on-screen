@@ -26,6 +26,10 @@ use winit::window::{Window, WindowId, WindowLevel};
 use winit::platform::windows::WindowAttributesExtWindows;
 #[cfg(windows)]
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+#[cfg(not(windows))]
+use winit::event::ElementState;
+#[cfg(not(windows))]
+use winit::keyboard::{Key, NamedKey};
 
 use paws_on_screen::config::{self, Config};
 use paws_on_screen::math::{Rect, Vec2};
@@ -479,7 +483,7 @@ impl App {
             .map(|m| m.size())
             .unwrap_or(PhysicalSize::new(1280, 720));
 
-        let mut attrs = Window::default_attributes()
+        let attrs = Window::default_attributes()
             .with_title("PawsOnScreen")
             .with_decorations(false)
             .with_transparent(true)
@@ -489,9 +493,7 @@ impl App {
             .with_active(false)
             .with_inner_size(monitor_size);
         #[cfg(windows)]
-        {
-            attrs = attrs.with_skip_taskbar(true);
-        }
+        let attrs = attrs.with_skip_taskbar(true);
 
         let window = match event_loop.create_window(attrs) {
             Ok(window) => Arc::new(window),
@@ -517,6 +519,18 @@ impl App {
         let hwnd_raw = 0isize;
 
         let mut overlay = Overlay::new(hwnd_raw);
+        #[cfg(not(windows))]
+        {
+            // The Windows overlay reads the real monitor work area itself; on
+            // other systems the fallback tracks the size of the winit window.
+            let size = window.inner_size();
+            overlay.set_screen_size(size.width as i32, size.height as i32);
+            eprintln!(
+                "PawsOnScreen: preview build for non-Windows systems - the overlay has no \
+                 click-through, tray icon, global hotkeys, cursor tracking or fullscreen \
+                 detection. Focus the window and press Esc (or Ctrl+C in the terminal) to quit."
+            );
+        }
         let metrics = overlay.metrics();
 
         let context = match softbuffer::Context::new(window.clone()) {
@@ -634,6 +648,13 @@ impl ApplicationHandler<UserEvent> for App {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => self.shutdown(event_loop),
+            #[cfg(not(windows))]
+            WindowEvent::KeyboardInput { event, .. }
+                if event.state == ElementState::Pressed
+                    && matches!(event.logical_key, Key::Named(NamedKey::Escape)) =>
+            {
+                self.shutdown(event_loop)
+            }
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                 if let Some(run) = self.running.as_mut() {
                     // The overlay pins the window to the primary monitor; re-read its metrics.

@@ -5,7 +5,7 @@ edition = "2021"
 rust-version = "1.85"
 description = "PawsOnScreen - a tiny native desktop pet companion written in pure Rust"
 license = "MIT"
-repository = "https://example.invalid/paws-on-screen"
+repository = "https://github.com/akrmz/desktop-pets"
 default-run = "paws-on-screen"
 
 [[bin]]
@@ -13,16 +13,29 @@ name = "paws-on-screen"
 path = "src/main.rs"
 
 [dependencies]
-winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
-softbuffer = { version = "0.4.8", default-features = false }
-tray-icon = { version = "0.28.0", default-features = false }
-muda = { version = "0.22.3", default-features = false }
-global-hotkey = "0.11.0"
+# The X11/Wayland backend features are only pulled in on Linux/BSD targets
+# (they are no-ops on Windows and macOS), and are needed there because both
+# crates refuse to compile on Unix without at least one backend selected.
+winit = { version = "0.30.13", default-features = false, features = [
+    "rwh_06",
+    "x11",
+    "wayland",
+    "wayland-dlopen",
+] }
+softbuffer = { version = "0.4.8", default-features = false, features = [
+    "x11",
+    "x11-dlopen",
+    "wayland",
+    "wayland-dlopen",
+] }
 serde = { version = "1.0.230", features = ["derive"] }
 toml = "1.2"
 directories = "6.0"
 
 [target.'cfg(windows)'.dependencies]
+tray-icon = { version = "0.28.0", default-features = false }
+muda = { version = "0.22.3", default-features = false }
+global-hotkey = "0.11.0"
 windows = { version = "0.101.0", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",

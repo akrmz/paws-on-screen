@@ -1,5 +1,7 @@
-//! Non-Windows fallback so the crate still compiles for documentation and tests
-//! on other hosts. The real overlay implementation targets Windows 11.
+//! Non-Windows fallback so the crate still compiles (and its tests run) on
+//! other hosts. The real overlay implementation targets Windows 11: here the
+//! window is a plain transparent winit window with no click-through, no tray,
+//! no global hotkeys and no cursor polling, so pets are simulated but inert.
 
 use super::{CursorSample, ScreenMetrics, WindowRect};
 
@@ -37,6 +39,24 @@ impl Overlay {
     }
 
     pub fn metrics(&self) -> ScreenMetrics {
+        self.metrics
+    }
+
+    /// Adopt the real window size (physical pixels) once the winit window
+    /// exists, so the simulation matches the monitor instead of the 1920x1080
+    /// placeholder. The floor sits a little above the bottom edge to leave
+    /// room for a dock/taskbar.
+    pub fn set_screen_size(&mut self, width: i32, height: i32) -> ScreenMetrics {
+        let width = width.max(1);
+        let height = height.max(1);
+        let floor_y = (height - 56).clamp(1, height);
+        self.metrics = ScreenMetrics {
+            origin_x: 0,
+            origin_y: 0,
+            width,
+            height,
+            floor_y,
+        };
         self.metrics
     }
 

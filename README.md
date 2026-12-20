@@ -29,7 +29,87 @@ The app starts in the system tray (orange tabby icon). There is no console windo
 release builds and no main window — the pets simply appear on the taskbar.
 
 Requirements: Windows 11 and a stable Rust toolchain (1.85+). The crate has no C compiler,
-no build scripts of our own and no external runtime dependencies.
+no build scripts of our own and no external runtime dependencies. macOS and Linux can build
+it too — see [Building on other operating systems](#building-on-other-operating-systems).
+
+## Building on other operating systems
+
+The app is made for Windows 11, but the crate builds and runs on macOS and Linux as well.
+Those builds give you a working preview of the pets (same simulation, renderer, sprites,
+config and frame pacing); the Win32 overlay features — click-through, cursor tracking, tray
+icon, global hotkeys and fullscreen auto-pause — are Windows-only.
+
+| | Windows 11 | macOS | Linux (X11 / Wayland) |
+| --- | --- | --- | --- |
+| `cargo build --release`, `cargo test` | yes | yes | yes |
+| Pets appear, roam, nap, play with each other | yes | yes | yes |
+| Cursor tracking (petting, dragging, laser, following) | yes | no | no |
+| Click-through empty pixels | yes | no | no |
+| Tray icon + menu, global hotkeys | yes | no | no |
+| Fullscreen auto-pause, window perching | yes | no | no |
+
+The macOS and Linux targets are compile-checked from the Windows dev machine with
+`cargo clippy --target aarch64-apple-darwin --all-targets` and
+`cargo clippy --target x86_64-unknown-linux-gnu --all-targets` (zero warnings); the 78 unit
+tests are OS-agnostic and never open a window.
+
+### macOS
+
+1. Install the Xcode command line tools (linker) and Rust 1.85+:
+   ```sh
+   xcode-select --install
+   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+   ```
+2. Build and run:
+   ```sh
+   cd paws-on-screen
+   cargo test
+   cargo build --release
+   ./target/release/paws-on-screen
+   ```
+
+Nothing else is needed: `winit` uses AppKit and `softbuffer` uses Core Graphics, both part
+of the system.
+
+### Linux
+
+1. Install a Rust toolchain (1.85+) and a C compiler/linker:
+   - Debian / Ubuntu: `sudo apt install build-essential`
+   - Fedora: `sudo dnf install gcc`
+   - Arch: `sudo pacman -S base-devel`
+2. No X11/Wayland `-dev` packages are needed to compile: the windowing backends are opened
+   with `dlopen` at runtime. To actually open the window you need a running X11 session or
+   Wayland compositor with the usual client libraries (`libx11`, `libxcb`, `libxkbcommon`,
+   `libwayland-client`; on Debian/Ubuntu `sudo apt install libx11-6 libxcb1 libxkbcommon0
+   libwayland-client0`).
+3. Build and run:
+   ```sh
+   cd paws-on-screen
+   cargo test
+   cargo build --release
+   ./target/release/paws-on-screen
+   ```
+
+`Cargo.toml` enables the Linux backends (`winit` features `x11`, `wayland`,
+`wayland-dlopen`; `softbuffer` features `x11`, `x11-dlopen`, `wayland`, `wayland-dlopen`).
+They are no-ops on Windows and macOS, and the Windows-only crates (`windows`, `tray-icon`,
+`muda`, `global-hotkey`) are gated under `[target.'cfg(windows)'.dependencies]`.
+
+### What the preview build does
+
+On macOS and Linux, `src/platform/fallback.rs` and `src/tray/fallback.rs` stand in for the
+Win32 overlay and tray. The event loop, fixed 60 Hz simulation, renderer, softbuffer
+surface, config file and frame pacing are the same code as on Windows, so the pets roam,
+nap, chase critters, play with toys and socialise on a transparent always-on-top window
+sized to your primary monitor. Because the fallback cannot query the global cursor or shape
+the window:
+
+- pets ignore the mouse (no petting, dragging, laser or cursor-following) and never perch;
+- there is no tray icon, menu or global hotkeys, and the fullscreen pause is disabled;
+- the window is a normal top-level window that covers the desktop while it runs. Focus it
+  and press `Esc`, or press `Ctrl+C` in the terminal, to quit.
+
+For the real desktop-pet experience, build on Windows 11.
 
 ## Controls
 
@@ -225,7 +305,8 @@ src/
     mod.rs           OS-agnostic Overlay/ScreenMetrics/WindowRect/CursorSample types
     windows.rs       layered click-through overlay, cursor polling, window enumeration,
                      fullscreen detection, single-instance mutex
-    fallback.rs      no-op stubs for non-Windows builds
+    fallback.rs      preview overlay for macOS/Linux (window metrics only; no click-through,
+                     cursor polling, window enumeration or fullscreen detection)
   sim/               OS-agnostic, deterministic simulation (fixed 60 Hz step)
     pet.rs           Pet, states, personality, jump arcs, emotes
     critter.rs       flies, butterflies, fireflies
@@ -293,9 +374,10 @@ sanitisation, menu-id parsing and hotkey mapping.
 
 ## Notes
 
-- Target is Windows 11. On other platforms the crate still compiles against no-op overlay
-  and tray stubs so the core can be tested headlessly, but the overlay itself is
-  Windows-only.
+- Target is Windows 11. macOS and Linux build the same simulation and renderer against a
+  preview overlay and no-op tray (see
+  [Building on other operating systems](#building-on-other-operating-systems)); the Win32
+  overlay, tray and hotkeys are Windows-only.
 - Single instance: a named mutex (`Local\PawsOnScreen.SingleInstance.v1`) makes a second
   launch exit immediately.
 
