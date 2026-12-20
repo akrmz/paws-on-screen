@@ -30,10 +30,6 @@ jobs:
             os: windows-latest
             target: x86_64-pc-windows-msvc
             suffix: windows-x86_64
-          - label: macOS Apple Silicon
-            os: macos-26-arm64
-            target: aarch64-apple-darwin
-            suffix: macos-arm64
           - label: macOS Intel
             os: macos-15
             target: x86_64-apple-darwin
@@ -93,7 +89,6 @@ jobs:
           if (-not (Test-Path $iscc)) { throw "Inno Setup compiler not found" }
           & $iscc `
             "/dAppVersion=$ver" `
-            "/dSourceBinary=staging\paws-on-screen.exe" `
             "/dOutputDir=dist" `
             "/fPawsOnScreen-$ver-$suffix" `
             "packaging\windows\installer.iss"

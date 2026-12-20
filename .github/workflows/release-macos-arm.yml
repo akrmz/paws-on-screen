@@ -1,0 +1,108 @@
+name: Release macOS Apple Silicon
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release (e.g. 0.1.0 or v0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-arm:
+    name: Build macOS Apple Silicon
+    runs-on: macos-26-arm64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            v="${GITHUB_REF_NAME#v}"
+          else
+            v="${{ inputs.version }}"
+            v="${v#v}"
+          fi
+          echo "value=${v}" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Build release
+        run: cargo build --release --locked --target aarch64-apple-darwin
+
+      - name: Package (.app, .tar.gz, .dmg)
+        shell: bash
+        run: |
+          set -euo pipefail
+          ver='${{ steps.version.outputs.value }}'
+          suffix='macos-arm64'
+          mkdir -p dist staging
+          cp README.md LICENSE staging/
+          app="staging/PawsOnScreen.app"
+          mkdir -p "$app/Contents/MacOS"
+          cp "target/aarch64-apple-darwin/release/paws-on-screen" "$app/Contents/MacOS/"
+          cat > "$app/Contents/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>CFBundleExecutable</key>
+              <string>paws-on-screen</string>
+              <key>CFBundleIdentifier</key>
+              <string>com.github.akrmz.pawsonscreen</string>
+              <key>CFBundleName</key>
+              <string>PawsOnScreen</string>
+              <key>CFBundleDisplayName</key>
+              <string>PawsOnScreen</string>
+              <key>CFBundleVersion</key>
+              <string>0.1.0</string>
+              <key>CFBundleShortVersionString</key>
+              <string>0.1.0</string>
+              <key>CFBundlePackageType</key>
+              <string>APPL</string>
+              <key>LSMinimumSystemVersion</key>
+              <string>11.0</string>
+          </dict>
+          </plist>
+          PLIST
+          plutil -replace CFBundleVersion -string "$ver" "$app/Contents/Info.plist"
+          plutil -replace CFBundleShortVersionString -string "$ver" "$app/Contents/Info.plist"
+          plutil -lint "$app/Contents/Info.plist"
+          tar -czf "dist/PawsOnScreen-$ver-$suffix.tar.gz" -C staging "PawsOnScreen.app"
+          hdiutil create -volname "PawsOnScreen" -srcfolder "$app" -ov -format UDZO "dist/PawsOnScreen-$ver-$suffix.dmg"
+
+      - name: Resolve tag
+        id: tag
+        shell: bash
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "value=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            v="${{ inputs.version }}"
+            case "$v" in v*) ;; *) v="v$v" ;; esac
+            echo "value=$v" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Add assets to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.value }}
+          files: dist/*

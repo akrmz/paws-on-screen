@@ -2,8 +2,8 @@
 #ifndef AppVersion
   #define AppVersion "0.1.0"
 #endif
-#ifndef SourceBinary
-  #define SourceBinary "staging\paws-on-screen.exe"
+#ifndef RepoRoot
+  #define RepoRoot "..\.."
 #endif
 #ifndef OutputDir
   #define OutputDir "dist"
@@ -17,7 +17,7 @@ AppVerName={#AppName} {#AppVersion}
 AppPublisher=akrmz
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
-LicenseFile=LICENSE
+LicenseFile={#RepoRoot}\LICENSE
 OutputDir={#OutputDir}
 Compression=lzma2
 SolidCompression=yes
@@ -27,9 +27,9 @@ UninstallDisplayIcon={app}\paws-on-screen.exe
 UninstallDisplayName={#AppName}
 
 [Files]
-Source: "{#SourceBinary}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#RepoRoot}\staging\paws-on-screen.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#RepoRoot}\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#RepoRoot}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Tasks]
 Name: desktopicon; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"
