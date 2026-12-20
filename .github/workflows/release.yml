@@ -89,7 +89,7 @@ jobs:
           if (-not (Test-Path $iscc)) { throw "Inno Setup compiler not found" }
           & $iscc `
             "/dAppVersion=$ver" `
-            "/dOutputDir=dist" `
+            "/dOutputDir=$((Get-Location).Path)\dist" `
             "/fPawsOnScreen-$ver-$suffix" `
             "packaging\windows\installer.iss"
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
