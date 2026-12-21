@@ -60,16 +60,125 @@ Ready-to-run packages are published on the [**Releases page**](https://github.co
 
 Pushing a `v*` tag builds and publishes all packages automatically via GitHub Actions (with strict `clippy -D warnings`, binary size summaries, and `SHA256SUMS`).
 
-## Quick start
+## Install & Build
 
-```sh
-cargo build --release
-./target/release/paws-on-screen        # Windows: .\target\release\paws-on-screen.exe
+### Install from prebuilt releases
+
+Grab the latest package from the [**Releases page**](https://github.com/akrmz/paws-on-screen/releases/latest) (replace `<ver>` with the tag version, e.g. `0.4.0`).
+
+#### Windows 10/11 (x86_64)
+
+```powershell
+# Option A: Per-user installer (no admin rights required)
+.\PawsOnScreen-<ver>-windows-x86_64.exe
+
+# Option B: Portable zip
+Expand-Archive .\PawsOnScreen-<ver>-windows-x86_64.zip -DestinationPath .\PawsOnScreen
+.\PawsOnScreen\paws-on-screen.exe
+
+# Optional: verify download checksum
+Get-FileHash .\PawsOnScreen-<ver>-windows-x86_64.exe -Algorithm SHA256
 ```
 
-Useful CLI flags: `--cats <0-12>`, `--dogs <0-12>`, `--scale <1-3>`, `--speed <50-200>`, `--hidden`, `--reset-config`, `--version`, `--help`.
+> If SmartScreen warns (unsigned binary), click **More info → Run anyway**.
 
-Requires **Rust 1.92+**. No C compiler, no GTK/`-dev` headers, and no external asset downloads.
+#### macOS (Apple Silicon & Intel)
+
+```sh
+# Option A: Disk image (.dmg) — drag PawsOnScreen.app to Applications
+open PawsOnScreen-<ver>-macos-arm64.dmg        # Intel: PawsOnScreen-<ver>-macos-x86_64.dmg
+
+# Option B: Archive (.tar.gz)
+tar -xzf PawsOnScreen-<ver>-macos-arm64.tar.gz # Intel: PawsOnScreen-<ver>-macos-x86_64.tar.gz
+mv PawsOnScreen.app /Applications/
+
+# Clear Gatekeeper quarantine if macOS blocks the ad-hoc signed app
+xattr -dr com.apple.quarantine /Applications/PawsOnScreen.app
+open /Applications/PawsOnScreen.app
+
+# Optional: verify download checksum
+shasum -a 256 PawsOnScreen-<ver>-macos-*.dmg
+```
+
+#### Linux (x86_64)
+
+```sh
+# Option A: Debian / Ubuntu (.deb) — installs binary, .desktop entry & hicolor icons
+sudo apt install ./PawsOnScreen-<ver>-linux-x86_64.deb
+paws-on-screen
+
+# Option B: Portable tarball (any distro: Fedora, Arch, openSUSE, etc.)
+tar -xzf PawsOnScreen-<ver>-linux-x86_64.tar.gz
+./paws-on-screen
+
+# Optional: verify download checksum
+sha256sum -c SHA256SUMS --ignore-missing
+```
+
+> No GTK or AppIndicator packages required. On X11/XWayland or pure Wayland, standard `libx11` / `libxcb` / `libxkbcommon` / `libwayland-client` runtime libraries are used when present.
+
+---
+
+### Build from source
+
+Requires **Rust 1.92+** ([install via rustup](https://rustup.rs/)). No GTK/`-dev` headers and no external asset downloads.
+
+```sh
+git clone https://github.com/akrmz/paws-on-screen.git
+cd paws-on-screen
+```
+
+#### Windows (PowerShell)
+
+```powershell
+# Build & run (embeds packaging\windows\paws-on-screen.ico automatically if rc.exe is installed)
+cargo build --release
+.\target\release\paws-on-screen.exe
+
+# Optional: install directly into Cargo's bin directory
+cargo install --path . --locked
+
+# Optional: build the Windows installer (requires Inno Setup 6)
+New-Item -ItemType Directory -Force staging, dist | Out-Null
+Copy-Item target\release\paws-on-screen.exe, README.md, LICENSE staging\
+iscc /dAppVersion=0.4.0 /dOutputDir="$PWD\dist" /fPawsOnScreen-0.4.0-windows-x86_64 packaging\windows\installer.iss
+```
+
+#### macOS (Apple Silicon & Intel)
+
+```sh
+# Build & run natively
+cargo build --release
+./target/release/paws-on-screen
+
+# Optional: install into Cargo's bin directory
+cargo install --path . --locked
+
+# Optional: cross-compile for the other Mac architecture
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+cargo build --release --locked --target aarch64-apple-darwin
+cargo build --release --locked --target x86_64-apple-darwin
+```
+
+#### Linux (X11 / XWayland / pure Wayland)
+
+```sh
+# Build & run
+cargo build --release
+./target/release/paws-on-screen
+
+# Optional: install into Cargo's bin directory
+cargo install --path . --locked
+
+# Optional: build a .deb package with desktop entry & 16–512 px hicolor icons
+cargo install cargo-deb
+cargo deb --locked
+sudo apt install ./target/debian/paws-on-screen_*.deb
+```
+
+#### Useful CLI flags
+
+`--cats <0-12>`, `--dogs <0-12>`, `--scale <1-3>`, `--speed <50-200>`, `--hidden`, `--reset-config`, `--version`, `--help`.
 
 ## Platform support
 
@@ -95,8 +204,9 @@ Requires **Rust 1.92+**. No C compiler, no GTK/`-dev` headers, and no external a
 | Stroke back and forth over a pet | Petting — hearts float up and it sits happily |
 | Double-click a pet | Joyful hop with hearts and sparkles |
 | Press, drag, and release a pet | Pick up (dangles), carry, and gently toss onto windows or the floor |
-| Press, drag, and release a toy | Carry and drop yarn or tennis balls |
-| Right-click any pet | Open/close the floating pixel-art **Quick Menu** |
+| Press, drag, and release a toy | Carry yarn/tennis balls (even snatch from a pet's mouth!) and fling with momentum |
+| Right-click a toy | Pop and remove that ball or treat with a poof & pet reaction |
+| Right-click any pet | Open/close the floating pixel-art **Quick Menu** (`Pets` & `About` tabs) |
 | Watch sleeping pets | `z Z z` drifts up; they wake with a big play-bow stretch |
 
 ## Hotkeys
@@ -135,6 +245,7 @@ visible = true
 auto_pause_fullscreen = true   # pause & hide over fullscreen apps
 show_mood_tooltips = true      # show name, breed & mood pill on hover
 show_pet_names = true          # include cute names (Mochi, Milo, Luna, ...)
+show_speech_bubbles = true     # comic speech bubbles when pets react or chat
 speed_percent = 100            # 50 (Calm), 100 (Normal), 150 (Lively), 200 (Wild)
 
 [hotkeys]
