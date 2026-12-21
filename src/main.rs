@@ -125,6 +125,14 @@ impl Running {
             self.renderer.clear_particles();
             self.set_click_through(true);
             self.overlay.set_visible(false);
+            self.prev_left_down = false;
+            self.prev_right_down = false;
+            #[cfg(target_os = "linux")]
+            {
+                self.fallback_cursor.left_down = false;
+                self.fallback_cursor.right_down = false;
+                self.fallback_cursor.inside = false;
+            }
         }
         self.applied_visible = effective;
     }
@@ -498,8 +506,30 @@ impl App {
             return;
         }
 
-        // User-paused: keep pets visible where they stand at 0 FPS / ~0% CPU.
+        // User-paused: keep pets visible at 0 FPS / ~0% CPU, while still
+        // letting Linux/Wayland reopen the Quick Menu or receive input events.
         if run.user_paused && !run.quick_menu.open {
+            #[cfg(target_os = "linux")]
+            {
+                let sample = if !run.overlay.has_global_cursor() {
+                    run.fallback_cursor
+                } else {
+                    run.overlay.cursor()
+                };
+                let right_press = sample.inside && sample.right_down && !run.prev_right_down;
+                run.prev_left_down = sample.left_down;
+                run.prev_right_down = sample.right_down;
+                if right_press {
+                    let pos = Vec2::new(sample.local_x as f32, sample.local_y as f32);
+                    if run.world.pet_at(pos).is_some() {
+                        let m = run.overlay.metrics();
+                        run.quick_menu.open_at(pos, m.width, m.height, m.floor_y);
+                        run.next_frame = now;
+                        event_loop.set_control_flow(ControlFlow::WaitUntil(now));
+                        return;
+                    }
+                }
+            }
             run.last_tick = now;
             event_loop.set_control_flow(ControlFlow::Wait);
             return;
@@ -584,6 +614,11 @@ impl App {
             feed_left_down = false;
         } else if right_press && run.world.remove_toy_at(cursor_pos) {
             feed_left_down = false;
+        } else if right_press && run.world.laser_on {
+            // Easy escape hatch when laser pointer is active (especially on
+            // pure Wayland where global hotkeys aren't available).
+            pending_action = Some(TrayAction::ToggleLaser);
+            feed_left_down = false;
         } else if left_press && !run.world.laser_on {
             if let Some((prev_t, prev_pos)) = run.last_left_click {
                 if now.duration_since(prev_t) <= DOUBLE_CLICK_WINDOW
@@ -600,7 +635,13 @@ impl App {
             }
         }
 
+        // Force a fresh redraw & input-region sync after any action so toggling
+        // Laser, Pause, Hide, Clear Toys, etc. never lags or stalls a frame.
         if let Some(action) = pending_action {
+            if let Some(run) = self.running.as_mut() {
+                run.last_frame_sig = 0;
+                run.next_frame = Instant::now();
+            }
             self.handle_action(event_loop, action);
             return;
         }
@@ -627,34 +668,31 @@ impl App {
         // Sync per-entity interactive input regions on BOTH X11/XWayland (WSLg)
         // AND pure Wayland so empty desktop stays click-through while the very
         // first click on any pet, toy, or the open Quick Menu lands immediately.
+        //
+        // Priority order prevents input deadlocks (e.g. clicking "Laser" inside
+        // the Quick Menu must NEVER wipe the Quick Menu's own input region!):
+        //   1. Quick Menu open OR active drag  -> full-screen
+        //   2. Laser ON on pure Wayland        -> full-screen (Wayland has no
+        //      global cursor polling, so an empty region would freeze the red
+        //      dot and permanently trap the user!)
+        //   3. Normal / X11 laser ON           -> per-entity pet & toy boxes
         #[cfg(target_os = "linux")]
         {
+            let has_global = run.overlay.has_global_cursor();
             let mut rects = std::mem::take(&mut run.input_regions_scratch);
-            rects.clear();
-            if run.world.laser_on {
-                // Never block desktop clicks while laser pointer mode is active.
-            } else if run.quick_menu.open
-                || run.world.dragging.is_some()
-                || run.world.dragging_toy.is_some()
-            {
-                rects.push(Rect::new(
-                    0,
-                    0,
-                    run.renderer.width() as i32,
-                    run.renderer.height() as i32,
-                ));
-            } else {
-                let s = run.world.pet_scale;
-                for pet in &run.world.pets {
-                    rects.push(pet.hit_rect(s).inflate(6, 6));
-                }
-                for toy in &run.world.toys {
-                    if toy.alive {
-                        rects.push(toy.hit_rect(s).inflate(6, 6));
-                    }
-                }
-            }
-            if run.overlay.has_global_cursor() {
+            paws_on_screen::compute_linux_input_regions(
+                &mut rects,
+                run.renderer.width() as i32,
+                run.renderer.height() as i32,
+                run.quick_menu.open,
+                run.world.dragging.is_some() || run.world.dragging_toy.is_some(),
+                run.world.laser_on,
+                has_global,
+                &run.world.pets,
+                &run.world.toys,
+                run.world.pet_scale,
+            );
+            if has_global {
                 run.overlay.set_input_regions(&rects);
             } else {
                 // Wayland `wl_surface::set_input_region` uses surface-local
@@ -937,6 +975,18 @@ impl ApplicationHandler<UserEvent> for App {
             WindowEvent::CursorLeft { .. } => {
                 if let Some(run) = self.running.as_mut() {
                     run.fallback_cursor.inside = false;
+                    // Avoid stuck buttons if pointer leaves without a release event.
+                    if run.world.dragging.is_none() && run.world.dragging_toy.is_none() {
+                        run.fallback_cursor.left_down = false;
+                        run.fallback_cursor.right_down = false;
+                    }
+                }
+            }
+            #[cfg(target_os = "linux")]
+            WindowEvent::Focused(false) => {
+                if let Some(run) = self.running.as_mut() {
+                    run.fallback_cursor.left_down = false;
+                    run.fallback_cursor.right_down = false;
                 }
             }
             #[cfg(target_os = "linux")]

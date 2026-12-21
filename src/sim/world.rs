@@ -594,7 +594,7 @@ impl World {
         if !self.laser_on {
             for pet in &mut self.pets {
                 if pet.species.is_cat()
-                    && pet.state == PetState::Stalk
+                    && matches!(pet.state, PetState::Stalk | PetState::Run)
                     && pet.target_critter.is_none()
                     && pet.target_toy.is_none()
                     && pet.target_pet.is_none()
@@ -1565,10 +1565,17 @@ impl World {
             }
         }
 
-        // Laser pointer overrides cat decisions.
-        if self.laser_on && self.cursor.inside && pet.species.is_cat() {
-            self.step_laser_cat(pet, dt);
-            return;
+        // Laser pointer overrides cat decisions; dogs keep being playful and
+        // glance curiously toward the pulsing red dot.
+        if self.laser_on && self.cursor.inside {
+            if pet.species.is_cat() {
+                self.step_laser_cat(pet, dt);
+                return;
+            }
+            if pet.state.is_calm() {
+                pet.set_facing_from_dx(self.cursor.pos.x - pet.pos.x);
+                pet.head_turn = if self.cursor.pos.x >= pet.pos.x { 1 } else { -1 };
+            }
         }
 
         match pet.state {
@@ -1894,7 +1901,7 @@ impl World {
 
     /// React immediately to toys/treats when idle, sitting, or walking.
     fn maybe_take_opportunity(&mut self, pet: &mut Pet) -> bool {
-        if self.focus_mode || self.laser_on || self.dragging == Some(pet.id) {
+        if self.focus_mode || (self.laser_on && pet.species.is_cat()) || self.dragging == Some(pet.id) {
             return false;
         }
         let s = self.scale_f();
@@ -3892,6 +3899,37 @@ mod tests {
         w.toss_tennis(Vec2::new(340.0, 300.0));
         assert_eq!(w.clear_toys(), 2);
         assert!(w.toys.is_empty());
+    }
+
+    #[test]
+    fn laser_off_resets_chasing_cats_and_linux_input_regions_never_deadlock() {
+        let mut w = test_world(1, 1);
+        for p in &mut w.pets {
+            p.peek_timer = 0.0;
+        }
+        w.toggle_laser();
+        assert!(w.laser_on);
+
+        // Simulate cat running toward the laser dot (no toy/critter/pet target).
+        w.pets[0].force_state(PetState::Run, 0.0);
+        w.pets[0].target = Some(Vec2::new(700.0, w.floor_y));
+        // Pure Wayland with laser ON MUST keep full-screen input so cursor moves.
+        let mut rects = Vec::new();
+        crate::compute_linux_input_regions(&mut rects, 800, 600, false, false, true, false, &w.pets, &w.toys, w.pet_scale);
+        assert_eq!(rects, vec![crate::math::Rect::new(0, 0, 800, 600)]);
+
+        // Quick Menu open MUST win even when laser is ON on X11/XWayland.
+        crate::compute_linux_input_regions(&mut rects, 800, 600, true, false, true, true, &w.pets, &w.toys, w.pet_scale);
+        assert_eq!(rects, vec![crate::math::Rect::new(0, 0, 800, 600)]);
+
+        // X11/XWayland with laser ON and menu closed keeps pet/toy hit boxes.
+        crate::compute_linux_input_regions(&mut rects, 800, 600, false, false, true, true, &w.pets, &w.toys, w.pet_scale);
+        assert_eq!(rects.len(), w.pets.len());
+
+        // Turning laser OFF resets the chasing cat back to Idle cleanly.
+        w.toggle_laser();
+        assert!(!w.laser_on);
+        assert_eq!(w.pets[0].state, PetState::Idle);
     }
 
 }

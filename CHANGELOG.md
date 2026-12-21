@@ -4,6 +4,18 @@ All notable changes to PawsOnScreen are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.2] - 2026-12-21
+
+### Fixed
+- **Laser pointer & Pause input deadlocks on Linux / Wayland / WSLg:**
+  - Fixed input-region priority (`compute_linux_input_regions`): **Quick Menu open and active drags always win** over `laser_on` (previously clicking **Laser** inside the Quick Menu immediately wiped the menu's own input region, trapping the user!).
+  - Kept full-screen input region during laser mode on **pure Wayland** so the red dot keeps following the cursor instead of freezing dead, and added an instant **right-click empty space to turn Laser OFF** escape hatch.
+  - On **X11 / XWayland (WSLg)** during laser mode, kept per-entity pet/toy hit-boxes so right-clicking a pet still opens the Quick Menu while empty desktop stays click-through.
+  - Fixed stuck mouse buttons when the pointer leaves the window or loses focus (`CursorLeft` / `Focused(false)`).
+  - Fixed `Pause Motion` lockout on Linux so right-clicking a pet still reopens the Quick Menu at 0% idle CPU.
+  - Forced immediate redraw & input-region sync right after Quick Menu actions (`ToggleLaser`, `TogglePause`, `ClearToys`, etc.).
+- **Improved Laser behavior:** turning Laser OFF now resets *both* stalking and running laser-cats back to `Idle`; dogs keep chasing treats/balls and glance curiously at the red dot.
+
 ## [0.4.1] - 2026-12-21
 
 ### Fixed

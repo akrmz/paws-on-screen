@@ -12,6 +12,43 @@ pub mod render;
 pub mod sim;
 pub mod tray;
 
+/// Compute the interactive surface input rectangles for Linux (X11/XWayland
+/// `SK::INPUT` and pure Wayland `wl_surface::set_input_region`).
+///
+/// Priority order prevents input deadlocks (e.g. clicking "Laser" inside the
+/// Quick Menu must never wipe the menu's own input region, and pure Wayland
+/// cannot receive cursor motion without an input region):
+/// 1. Quick Menu open OR active pet/toy drag -> full-screen
+/// 2. Laser pointer ON on pure Wayland       -> full-screen (no global polling)
+/// 3. Normal mode OR X11/XWayland laser ON   -> per-entity pet & toy boxes
+#[allow(clippy::too_many_arguments)]
+pub fn compute_linux_input_regions(
+    out: &mut Vec<math::Rect>,
+    screen_w: i32,
+    screen_h: i32,
+    menu_open: bool,
+    dragging_any: bool,
+    laser_on: bool,
+    has_global_cursor: bool,
+    pets: &[sim::Pet],
+    toys: &[sim::Toy],
+    pet_scale: u8,
+) {
+    out.clear();
+    if menu_open || dragging_any || (laser_on && !has_global_cursor) {
+        out.push(math::Rect::new(0, 0, screen_w.max(1), screen_h.max(1)));
+        return;
+    }
+    for pet in pets {
+        out.push(pet.hit_rect(pet_scale).inflate(6, 6));
+    }
+    for toy in toys {
+        if toy.alive {
+            out.push(toy.hit_rect(pet_scale).inflate(6, 6));
+        }
+    }
+}
+
 /// Transparent color-key used by the layered overlay, in `0x00RRGGBB` order.
 /// The Win32 layer converts it to a `COLORREF` (`0x00BBGGRR`) when configuring
 /// `SetLayeredWindowAttributes`; X11, Wayland and macOS presenters map this
