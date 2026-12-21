@@ -36,6 +36,7 @@ SolidCompression=yes
 CloseApplications=yes
 RestartApplications=no
 WizardStyle=modern
+SetupIconFile={#RepoRoot}\packaging\windows\paws-on-screen.ico
 UninstallDisplayIcon={app}\{#AppExeName}
 UninstallDisplayName={#AppName}
 

@@ -25,6 +25,10 @@ pub const MENU_ID_TOGGLE_PAUSE: &str = "toggle-pause";
 pub const MENU_ID_CYCLE_SPEED: &str = "cycle-speed";
 pub const MENU_ID_TOGGLE_NAMES: &str = "toggle-names";
 pub const MENU_ID_RESET_CONFIG: &str = "reset-config";
+pub const MENU_ID_OPEN_ABOUT: &str = "open-about";
+pub const MENU_ID_OPEN_REPO: &str = "open-repo";
+pub const MENU_ID_OPEN_ISSUES: &str = "open-issues";
+pub const MENU_ID_OPEN_DEV_SITE: &str = "open-dev-site";
 pub const MENU_ID_QUIT: &str = "quit";
 pub const MENU_ID_CATS_PREFIX: &str = "cats-";
 pub const MENU_ID_DOGS_PREFIX: &str = "dogs-";
@@ -64,6 +68,14 @@ pub enum TrayAction {
     ToggleNames,
     /// Reset config to defaults.
     ResetConfig,
+    /// Open the floating Quick Menu directly on the About tab.
+    OpenAbout,
+    /// Open the GitHub repository in the default browser.
+    OpenRepo,
+    /// Open the GitHub issues page in the default browser.
+    OpenIssues,
+    /// Open the developer website (akrm.eu.org) in the default browser.
+    OpenDevSite,
     SetScale(u8),
     Quit,
 }
@@ -107,6 +119,10 @@ pub fn parse_menu_id(id: &str) -> Option<TrayAction> {
         MENU_ID_CYCLE_SPEED => Some(TrayAction::CycleSpeed),
         MENU_ID_TOGGLE_NAMES => Some(TrayAction::ToggleNames),
         MENU_ID_RESET_CONFIG => Some(TrayAction::ResetConfig),
+        MENU_ID_OPEN_ABOUT => Some(TrayAction::OpenAbout),
+        MENU_ID_OPEN_REPO => Some(TrayAction::OpenRepo),
+        MENU_ID_OPEN_ISSUES => Some(TrayAction::OpenIssues),
+        MENU_ID_OPEN_DEV_SITE => Some(TrayAction::OpenDevSite),
         MENU_ID_QUIT => Some(TrayAction::Quit),
         other => {
             if let Some(rest) = other.strip_prefix(MENU_ID_CATS_PREFIX) {
@@ -182,6 +198,10 @@ mod tests {
             (MENU_ID_CYCLE_SPEED, TrayAction::CycleSpeed),
             (MENU_ID_TOGGLE_NAMES, TrayAction::ToggleNames),
             (MENU_ID_RESET_CONFIG, TrayAction::ResetConfig),
+            (MENU_ID_OPEN_ABOUT, TrayAction::OpenAbout),
+            (MENU_ID_OPEN_REPO, TrayAction::OpenRepo),
+            (MENU_ID_OPEN_ISSUES, TrayAction::OpenIssues),
+            (MENU_ID_OPEN_DEV_SITE, TrayAction::OpenDevSite),
             (MENU_ID_QUIT, TrayAction::Quit),
         ];
         for (id, action) in cases {

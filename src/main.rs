@@ -354,6 +354,33 @@ impl App {
                     run.next_frame = Instant::now();
                 }
             }
+            TrayAction::OpenAbout => {
+                if let Some(run) = self.running.as_mut() {
+                    if !self.config.visible {
+                        self.config.visible = true;
+                        run.update_visibility(true);
+                    }
+                    let anchor = menu_anchor(run);
+                    let m = run.overlay.metrics();
+                    run.quick_menu.open_tab_at(
+                        paws_on_screen::render::ui::MenuTab::About,
+                        anchor,
+                        m.width,
+                        m.height,
+                        m.floor_y,
+                    );
+                    run.next_frame = Instant::now();
+                }
+            }
+            TrayAction::OpenRepo => {
+                paws_on_screen::open_known_url(paws_on_screen::REPO_URL);
+            }
+            TrayAction::OpenIssues => {
+                paws_on_screen::open_known_url(paws_on_screen::ISSUES_URL);
+            }
+            TrayAction::OpenDevSite => {
+                paws_on_screen::open_known_url(paws_on_screen::DEV_SITE_URL);
+            }
             TrayAction::CallPets => {
                 if let Some(run) = self.running.as_mut() {
                     let at = toss_point(run);
@@ -491,7 +518,7 @@ impl App {
             if left_press {
                 match run.quick_menu.handle_click(cursor_pos) {
                     MenuClick::Action(action) => pending_action = Some(action),
-                    MenuClick::Close | MenuClick::None => {}
+                    MenuClick::SwitchTab(_) | MenuClick::Close | MenuClick::None => {}
                 }
             } else if right_press {
                 run.quick_menu.close();

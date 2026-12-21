@@ -1,0 +1,3 @@
+// Windows application icon resource (embedded into paws-on-screen.exe).
+// Multi-resolution .ico containing 16, 24, 32, 48, 64, 128, and 256 px icons.
+1 ICON "paws-on-screen.ico"

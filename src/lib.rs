@@ -18,6 +18,62 @@ pub mod tray;
 /// exact sentinel to fully transparent alpha (`0x0000_0000`).
 pub const TRANSPARENT_KEY_RGB: u32 = 0x0001_0203;
 
+/// Shared 32x32 RGBA app icon (smiling orange tabby cat with waving cream paw).
+/// Embedded once and reused for both the system tray icon and the in-app About tab.
+pub const APP_ICON_SIZE: u32 = 32;
+pub const APP_ICON_RGBA: &[u8] = include_bytes!("../packaging/icons/tray-32.rgba");
+
+/// Project links surfaced in the About tab and system tray menu.
+pub const REPO_URL: &str = "https://github.com/akrmz/paws-on-screen";
+pub const ISSUES_URL: &str = "https://github.com/akrmz/paws-on-screen/issues";
+pub const DEV_SITE_URL: &str = "https://akrm.eu.org";
+pub const DEV_NAME: &str = "akrmz";
+
+/// Open one of the hardcoded project URLs in the user's default browser using
+/// direct argv (no shell). Rejects any URL not in the compile-time allowlist.
+pub fn open_known_url(url: &str) -> bool {
+    let allowed = match url {
+        REPO_URL => REPO_URL,
+        ISSUES_URL => ISSUES_URL,
+        DEV_SITE_URL => DEV_SITE_URL,
+        _ => return false,
+    };
+
+    #[cfg(windows)]
+    let mut cmd = {
+        let mut c = std::process::Command::new("rundll32.exe");
+        c.arg("url.dll,FileProtocolHandler").arg(allowed);
+        c
+    };
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("open");
+        c.arg(allowed);
+        c
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut cmd = {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(allowed);
+        c
+    };
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = allowed;
+        return false;
+    }
+
+    #[cfg(any(windows, unix))]
+    {
+        use std::process::Stdio;
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .is_ok()
+    }
+}
+
 /// Canonical pixel encoding produced by [`render::Renderer`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PixelMode {

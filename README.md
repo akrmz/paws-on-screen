@@ -1,16 +1,20 @@
 <p align="center">
-  <img src="docs/preview.gif" alt="PawsOnScreen gameplay preview" width="640" />
+  <img src="docs/icon.png" alt="PawsOnScreen app icon" width="96" />
 </p>
 
 <h1 align="center">PawsOnScreen</h1>
+
+<p align="center">
+  <img src="docs/preview.gif" alt="PawsOnScreen gameplay preview" width="640" />
+</p>
 
 <p align="center">
   <a href="https://github.com/akrmz/paws-on-screen/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/akrmz/paws-on-screen/ci.yml?branch=main&label=CI&logo=github" alt="CI status"></a>
   <a href="https://github.com/akrmz/paws-on-screen/releases/latest"><img src="https://img.shields.io/github/v/release/akrmz/paws-on-screen?label=release&logo=github" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blueviolet" alt="Platforms: Windows, macOS, Linux">
   <img src="https://img.shields.io/badge/rust-1.92%2B-orange?logo=rust&logoColor=white" alt="Rust 1.92+">
-  <img src="https://img.shields.io/badge/tests-90%20passing-brightgreen" alt="90 tests passing">
-  <img src="https://img.shields.io/badge/binary-~765%20KB-informational" alt="Binary size: about 765 KB">
+  <img src="https://img.shields.io/badge/tests-91%20passing-brightgreen" alt="91 tests passing">
+  <img src="https://img.shields.io/badge/binary-~977%20KB-informational" alt="Binary size: about 977 KB">
   <a href="#license"><img src="https://img.shields.io/github/license/akrmz/paws-on-screen?color=green" alt="License: MIT"></a>
   <a href="https://github.com/akrmz/paws-on-screen/releases"><img src="https://img.shields.io/github/downloads/akrmz/paws-on-screen/total?label=downloads&logo=github" alt="Total downloads"></a>
 </p>
@@ -34,7 +38,7 @@
   - macOS tags every `CGImage` with **`kCGColorSpaceSRGB`** so colors match across Display P3 Retina panels and external sRGB monitors.
   - Linux X11 packs pixels using the visual's exact `(red_mask, green_mask, blue_mask)` so RGB/BGR/depth differences never swap or distort colors.
   - Every breed defines a complete harmonious 3D shading ramp (`o`, `k`, `s`, `b`, `d`, `t`, `f`, `a`, `i`) — including fixed Husky, Golden, and Shiba ramps — verified by unit tests against transparent-key collisions.
-- **Ultra-light on CPU & RAM.** One stripped native executable (~765 KB on Windows), zero webviews, zero external assets, zero per-frame allocations on hot paths, precomputed contact shadow lookup, adaptive **30 / 10 / 0 FPS** pacing, and dirty-rect blitting.
+- **Ultra-light on CPU & RAM.** One stripped native executable (~977 KB on Windows with embedded multi-resolution icon), zero webviews, zero external assets, zero per-frame allocations on hot paths, precomputed contact shadow lookup, adaptive **30 / 10 / 0 FPS** pacing, and dirty-rect blitting.
 - **Click-through & focus-safe.** Empty pixels pass clicks straight to the desktop. Never steals focus from your editor, terminal, or game.
 - **Floating pixel-art Quick Menu & hover name/mood tags.** Right-click any pet (or press `Ctrl+Alt+M`) on Windows, Linux, or macOS — zero extra UI frameworks.
 - **Party Mode, Pause & Speed presets.** Launch a ball shower (`Party!`), freeze motion at **0% CPU**, or tune speed between `0.5x` Calm, `1.0x` Normal, `1.5x` Lively, and `2.0x` Wild.
@@ -160,7 +164,7 @@ packaging/             Inno Setup Windows installer & Linux .desktop entry
 ## Verification
 
 ```sh
-cargo test                                                        # 90 unit tests
+cargo test                                                        # 91 unit tests
 cargo clippy --all-targets -- -D warnings                         # Windows
 cargo clippy --target x86_64-unknown-linux-gnu --all-targets      # Linux
 cargo clippy --target aarch64-apple-darwin --all-targets          # macOS
@@ -169,8 +173,9 @@ cargo build --release                                             # stripped rel
 
 ## About
 
-Created and maintained by **[@akrmz](https://github.com/akrmz)**.
+Created and maintained by **[@akrmz](https://github.com/akrmz)** ([akrm.eu.org](https://akrm.eu.org)).
 
+- **Website:** https://akrm.eu.org
 - **Repository:** https://github.com/akrmz/paws-on-screen
 - **Releases:** https://github.com/akrmz/paws-on-screen/releases
 - **Issues & feedback:** https://github.com/akrmz/paws-on-screen/issues

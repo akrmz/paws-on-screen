@@ -137,6 +137,13 @@ priority = "optional"
 assets = [
     ["target/release/paws-on-screen", "usr/bin/", "755"],
     ["packaging/linux/paws-on-screen.desktop", "usr/share/applications/", "644"],
+    ["packaging/icons/paws-on-screen-16.png", "usr/share/icons/hicolor/16x16/apps/paws-on-screen.png", "644"],
+    ["packaging/icons/paws-on-screen-32.png", "usr/share/icons/hicolor/32x32/apps/paws-on-screen.png", "644"],
+    ["packaging/icons/paws-on-screen-48.png", "usr/share/icons/hicolor/48x48/apps/paws-on-screen.png", "644"],
+    ["packaging/icons/paws-on-screen-64.png", "usr/share/icons/hicolor/64x64/apps/paws-on-screen.png", "644"],
+    ["packaging/icons/paws-on-screen-128.png", "usr/share/icons/hicolor/128x128/apps/paws-on-screen.png", "644"],
+    ["packaging/icons/paws-on-screen-256.png", "usr/share/icons/hicolor/256x256/apps/paws-on-screen.png", "644"],
+    ["packaging/icons/paws-on-screen-512.png", "usr/share/icons/hicolor/512x512/apps/paws-on-screen.png", "644"],
     ["README.md", "usr/share/doc/paws-on-screen/README.md", "644"],
     ["LICENSE", "usr/share/doc/paws-on-screen/LICENSE", "644"],
 ]

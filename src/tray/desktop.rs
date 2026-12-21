@@ -26,7 +26,8 @@ use crate::config::{Config, HotkeyBinding, MAX_PETS_PER_SPECIES, MAX_SCALE, MIN_
 use crate::tray::{
     hotkey_bindings, menu_id_for_cats, menu_id_for_dogs, menu_id_for_scale, parse_menu_id,
     TrayAction, TrayEvent, MENU_ID_CALL_PETS, MENU_ID_CYCLE_SPEED, MENU_ID_DROP_TREATS,
-    MENU_ID_FOCUS_MODE, MENU_ID_LASER, MENU_ID_PARTY_MODE, MENU_ID_QUIT, MENU_ID_RESET_CONFIG,
+    MENU_ID_FOCUS_MODE, MENU_ID_LASER, MENU_ID_OPEN_ABOUT, MENU_ID_OPEN_DEV_SITE,
+    MENU_ID_OPEN_ISSUES, MENU_ID_OPEN_REPO, MENU_ID_PARTY_MODE, MENU_ID_QUIT, MENU_ID_RESET_CONFIG,
     MENU_ID_TOGGLE_AUTO_PAUSE, MENU_ID_TOGGLE_MENU, MENU_ID_TOGGLE_NAMES, MENU_ID_TOGGLE_PAUSE,
     MENU_ID_TOGGLE_TOOLTIPS, MENU_ID_TOGGLE_VISIBLE, MENU_ID_TOSS_BALL, MENU_ID_TOSS_TENNIS,
     MENU_ID_TOSS_YARN,
@@ -208,6 +209,24 @@ impl Tray {
             &reset_item,
         ]);
 
+        let about_open_item = MenuItem::with_id(MENU_ID_OPEN_ABOUT, "About PawsOnScreen", true, None);
+        let dev_site_item = MenuItem::with_id(
+            MENU_ID_OPEN_DEV_SITE,
+            format!("Credits: akrm.eu.org ({})", crate::DEV_NAME),
+            true,
+            None,
+        );
+        let repo_item = MenuItem::with_id(MENU_ID_OPEN_REPO, "GitHub Repository", true, None);
+        let issues_item = MenuItem::with_id(MENU_ID_OPEN_ISSUES, "Report an Issue", true, None);
+        let about_menu = Submenu::with_id("about", "About", true);
+        let _ = about_menu.append_items(&[
+            &about_open_item,
+            &PredefinedMenuItem::separator(),
+            &dev_site_item,
+            &repo_item,
+            &issues_item,
+        ]);
+
         let quit_item = MenuItem::with_id(MENU_ID_QUIT, "Quit PawsOnScreen", true, None);
 
         let _ = menu.append_items(&[
@@ -223,6 +242,7 @@ impl Tray {
             &toys_menu,
             &scale_menu,
             &prefs_menu,
+            &about_menu,
             &PredefinedMenuItem::separator(),
             &quit_item,
         ]);
@@ -458,61 +478,13 @@ fn key_code(key: char) -> Option<Code> {
     })
 }
 
-/// 16x16 orange tabby face, scaled 2x into a 32x32 RGBA tray icon.
-/// Encoded inline so the binary ships with zero external assets.
-const ICON_FACE: [&str; 16] = [
-    "................",
-    "..oo........oo..",
-    ".oppo......oppo.",
-    ".opdpo....opdpo.",
-    ".oppppooooopppp.",
-    ".oppppppppppppo.",
-    ".opdpppppppdppo.",
-    ".oppppppppppppo.",
-    ".oppeppppppeppo.",
-    ".oppppwnnwppppo.",
-    ".oppppwwwwppppo.",
-    ".oppppppppppppo.",
-    "..oppppppppppo..",
-    "...oooooooooo...",
-    "................",
-    "................",
-];
-
 fn build_icon() -> Icon {
-    const SIZE: usize = 16;
-    const SCALE: usize = 2;
-    let dim = SIZE * SCALE;
-    let mut rgba = vec![0u8; dim * dim * 4];
-    for (row, line) in ICON_FACE.iter().enumerate() {
-        for (col, ch) in line.bytes().enumerate() {
-            let rgb = match ch {
-                b'o' => [0x2b, 0x23, 0x20],
-                b'p' => [0xf0, 0xa0, 0x4a],
-                b'd' => [0xd0, 0x7a, 0x2a],
-                b'w' => [0xff, 0xf3, 0xe0],
-                b'e' => [0x2f, 0x6f, 0x3f],
-                b'n' => [0xff, 0x8f, 0xa3],
-                _ => continue,
-            };
-            for dy in 0..SCALE {
-                for dx in 0..SCALE {
-                    let x = col * SCALE + dx;
-                    let y = row * SCALE + dy;
-                    if x >= dim || y >= dim {
-                        continue;
-                    }
-                    let i = (y * dim + x) * 4;
-                    rgba[i] = rgb[0];
-                    rgba[i + 1] = rgb[1];
-                    rgba[i + 2] = rgb[2];
-                    rgba[i + 3] = 255;
-                }
-            }
-        }
-    }
-    Icon::from_rgba(rgba, dim as u32, dim as u32)
-        .unwrap_or_else(|_| Icon::from_rgba(vec![0xf0, 0xa0, 0x4a, 255], 1, 1).expect("1x1 icon"))
+    Icon::from_rgba(
+        crate::APP_ICON_RGBA.to_vec(),
+        crate::APP_ICON_SIZE,
+        crate::APP_ICON_SIZE,
+    )
+    .unwrap_or_else(|_| Icon::from_rgba(vec![0xf4, 0xa2, 0x4d, 255], 1, 1).expect("1x1 icon"))
 }
 
 #[cfg(test)]
@@ -520,11 +492,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn icon_face_is_16x16() {
-        assert_eq!(ICON_FACE.len(), 16);
-        for (i, row) in ICON_FACE.iter().enumerate() {
-            assert_eq!(row.len(), 16, "row {i}");
-        }
+    fn tray_icon_rgba_has_expected_size_and_transparency() {
+        let expected = (crate::APP_ICON_SIZE * crate::APP_ICON_SIZE * 4) as usize;
+        assert_eq!(crate::APP_ICON_RGBA.len(), expected);
+        // Rounded squircle: transparent corner, opaque center.
+        assert_eq!(crate::APP_ICON_RGBA[3], 0, "top-left corner should be transparent");
+        let mid =
+            ((crate::APP_ICON_SIZE / 2) * crate::APP_ICON_SIZE + (crate::APP_ICON_SIZE / 2))
+                as usize
+                * 4;
+        assert_eq!(crate::APP_ICON_RGBA[mid + 3], 255, "center should be opaque");
     }
 
     #[test]
