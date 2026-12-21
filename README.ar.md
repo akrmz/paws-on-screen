@@ -16,6 +16,7 @@
 
 <p align="center">
   <a href="https://github.com/akrmz/paws-on-screen/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/akrmz/paws-on-screen/ci.yml?branch=main&label=CI&logo=github" alt="حالة CI"></a>
+  <a href="https://codecov.io/gh/akrmz/paws-on-screen"><img src="https://img.shields.io/codecov/c/github/akrmz/paws-on-screen?logo=codecov" alt="تغطية الكود Codecov"></a>
   <a href="https://github.com/akrmz/paws-on-screen/releases/latest"><img src="https://img.shields.io/github/v/release/akrmz/paws-on-screen?label=release&logo=github" alt="أحدث إصدار"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blueviolet" alt="الأنظمة: Windows و macOS و Linux">
   <img src="https://img.shields.io/badge/rust-1.92%2B-orange?logo=rust&logoColor=white" alt="Rust 1.92+">
