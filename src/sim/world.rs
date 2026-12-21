@@ -171,6 +171,98 @@ impl World {
         std::mem::take(&mut self.events)
     }
 
+    /// Move pending events into a caller-owned scratch buffer (zero allocation per frame).
+    pub fn drain_events_into(&mut self, out: &mut Vec<SimEvent>) {
+        out.clear();
+        out.append(&mut self.events);
+    }
+
+    /// Summon awake pets to trot/gallop playfully toward `target`.
+    pub fn call_pets_to(&mut self, target: Vec2) {
+        if self.focus_mode {
+            return;
+        }
+        let s = self.scale_f();
+        let spread = 24.0 * s;
+        for (idx, pet) in self.pets.iter_mut().enumerate() {
+            if pet.is_dragged() || pet.is_airborne() || pet.peek_timer > 0.0 {
+                continue;
+            }
+            if pet.state == PetState::Sleep {
+                pet.stretch_timer = STRETCH_TIME * 0.7;
+            }
+            let side = if idx % 2 == 0 { -1.0 } else { 1.0 };
+            let offset = side * ((idx as f32 / 2.0).floor() * spread);
+            let m = pet.edge_margin() * s;
+            let dest_x = (target.x + offset).clamp(m, (self.width - m).max(m));
+            pet.target = Some(Vec2::new(dest_x, self.floor_y));
+            pet.target_toy = None;
+            pet.target_critter = None;
+            pet.target_pet = None;
+            pet.set_facing_from_dx(dest_x - pet.pos.x);
+            pet.go(PetState::Run, 4.0);
+            pet.show_emote(Emote::Exclaim, 0.9);
+            pet.next_think = self.time + 2.5;
+        }
+    }
+
+    /// Handle a double-click near a pet: joyful little hop, heart emote and sparkles.
+    pub fn double_click_pet(&mut self, pos: Vec2) -> bool {
+        let Some(idx) = self.pet_at(pos) else {
+            return false;
+        };
+        let hop = 28.0 * self.scale_f();
+        let pet_id = self.pets[idx].id;
+        let center = self.pets[idx].body_center(self.pet_scale);
+        let pet = &mut self.pets[idx];
+        if pet.is_dragged() {
+            return false;
+        }
+        let start = pet.pos;
+        if matches!(pet.surface, Surface::Floor | Surface::Perch(_)) {
+            pet.jump = Some(JumpArc::new(start, start, start.y - hop, 0.36, pet.surface));
+            pet.go(PetState::Jump, 0.36);
+        } else {
+            pet.go(PetState::PlayBow, 0.5);
+        }
+        pet.show_emote(Emote::Heart, 1.4);
+        pet.next_think = self.time + 1.2;
+        self.dragging = self.dragging.filter(|&id| id != pet_id);
+        self.emit(SimEventKind::Hearts { count: 3 }, center);
+        self.emit(SimEventKind::Sparkle, center);
+        true
+    }
+
+    /// Concise human-readable mood label for hover tooltips.
+    pub fn pet_mood_label(pet: &Pet) -> &'static str {
+        match pet.state {
+            PetState::Sleep => "Napping",
+            PetState::Petted => "Happy",
+            PetState::Eat => "Munching",
+            PetState::Stalk => "Stalking",
+            PetState::Pounce => "Pouncing!",
+            PetState::Run => "Zoomies!",
+            PetState::PlayBow => "Playful",
+            PetState::Dragged => "Weee!",
+            PetState::Jump | PetState::Fall => "Flying",
+            PetState::Sit => {
+                if matches!(pet.surface, Surface::Perch(_)) {
+                    "Perching"
+                } else {
+                    "Chilling"
+                }
+            }
+            PetState::Walk => "Exploring",
+            PetState::Idle => {
+                if matches!(pet.surface, Surface::Perch(_)) {
+                    "Perching"
+                } else {
+                    "Relaxing"
+                }
+            }
+        }
+    }
+
     fn emit(&mut self, kind: SimEventKind, pos: Vec2) {
         self.events.push(SimEvent { kind, pos });
     }
@@ -661,7 +753,9 @@ impl World {
 
     fn validate_surfaces(&mut self) {
         let s = self.scale_f();
-        let perches = self.perches.clone();
+        let width = self.width;
+        let floor_y = self.floor_y;
+        let perches = &self.perches;
         for pet in &mut self.pets {
             if pet.is_dragged() {
                 continue;
@@ -695,8 +789,8 @@ impl World {
                 }
                 Surface::Floor => {
                     let m = pet.edge_margin() * s;
-                    pet.pos.y = self.floor_y;
-                    pet.pos.x = pet.pos.x.clamp(m, (self.width - m).max(m));
+                    pet.pos.y = floor_y;
+                    pet.pos.x = pet.pos.x.clamp(m, (width - m).max(m));
                 }
                 Surface::Air => {}
             }
@@ -771,10 +865,10 @@ impl World {
         let s = self.scale_f();
         let (land_y, landing) = self.landing_surface_below(pet.pos.x, pet.pos.y - 0.5);
         pet.vel = Vec2::new(
-            (self.cursor.velocity.x * 0.3).clamp(-150.0, 150.0),
-            0.0,
+            (self.cursor.velocity.x * 0.35).clamp(-220.0, 220.0),
+            (self.cursor.velocity.y * 0.25).clamp(-240.0, 0.0),
         );
-        if pet.pos.y >= land_y - 1.0 {
+        if pet.pos.y >= land_y - 1.0 && pet.vel.y >= -40.0 {
             pet.pos.y = land_y;
             pet.surface = landing;
             pet.vel = Vec2::ZERO;
@@ -3302,6 +3396,25 @@ mod tests {
         }
         assert!(saw_land, "falling should trigger the landing squash timer");
         assert!(w.pets[0].stretch_timer > 0.0, "landing from a fall should queue a stretch");
+    }
+
+    #[test]
+    fn call_pets_and_double_click_trigger_reactions() {
+        let mut w = test_world(2, 1);
+        for (i, pet) in w.pets.iter_mut().enumerate() {
+            pet.pos = Vec2::new(80.0 + i as f32 * 60.0, w.floor_y);
+            pet.peek_timer = 0.0;
+            pet.peek_side = 0;
+        }
+        w.call_pets_to(Vec2::new(600.0, w.floor_y));
+        assert!(w.pets.iter().all(|p| p.state == PetState::Run));
+
+        let pet_pos = w.pets[0].body_center(w.pet_scale);
+        w.pets[0].surface = Surface::Floor;
+        assert!(w.double_click_pet(pet_pos));
+        assert_eq!(w.pets[0].state, PetState::Jump);
+        assert_eq!(w.pets[0].emote.unwrap().kind, Emote::Heart);
+        assert_eq!(World::pet_mood_label(&w.pets[0]), "Flying");
     }
 
 }

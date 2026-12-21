@@ -11,6 +11,8 @@ pub const MAX_SCALE: u8 = 3;
 pub const DEFAULT_TOGGLE_VISIBLE: &str = "Ctrl+Alt+P";
 pub const DEFAULT_TOGGLE_LASER: &str = "Ctrl+Alt+L";
 pub const DEFAULT_TOSS_BALL: &str = "Ctrl+Alt+B";
+pub const DEFAULT_CALL_PETS: &str = "Ctrl+Alt+C";
+pub const DEFAULT_TOGGLE_MENU: &str = "Ctrl+Alt+M";
 
 /// A parsed hotkey chord such as `Ctrl+Alt+P`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,6 +90,8 @@ pub struct HotkeyConfig {
     pub toggle_visible: String,
     pub toggle_laser: String,
     pub toss_ball: String,
+    pub call_pets: String,
+    pub toggle_menu: String,
 }
 
 impl Default for HotkeyConfig {
@@ -96,6 +100,8 @@ impl Default for HotkeyConfig {
             toggle_visible: DEFAULT_TOGGLE_VISIBLE.to_string(),
             toggle_laser: DEFAULT_TOGGLE_LASER.to_string(),
             toss_ball: DEFAULT_TOSS_BALL.to_string(),
+            call_pets: DEFAULT_CALL_PETS.to_string(),
+            toggle_menu: DEFAULT_TOGGLE_MENU.to_string(),
         }
     }
 }
@@ -118,6 +124,18 @@ impl HotkeyConfig {
             .or_else(|| HotkeyBinding::parse(DEFAULT_TOSS_BALL))
             .expect("default hotkey is valid")
     }
+
+    pub fn binding_call_pets(&self) -> HotkeyBinding {
+        HotkeyBinding::parse(&self.call_pets)
+            .or_else(|| HotkeyBinding::parse(DEFAULT_CALL_PETS))
+            .expect("default hotkey is valid")
+    }
+
+    pub fn binding_toggle_menu(&self) -> HotkeyBinding {
+        HotkeyBinding::parse(&self.toggle_menu)
+            .or_else(|| HotkeyBinding::parse(DEFAULT_TOGGLE_MENU))
+            .expect("default hotkey is valid")
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -133,6 +151,10 @@ pub struct Config {
     pub focus_mode: bool,
     /// Whether the overlay is currently visible. Persisted so the app restarts quietly.
     pub visible: bool,
+    /// Automatically hide and pause pets when a fullscreen app is in the foreground.
+    pub auto_pause_fullscreen: bool,
+    /// Show a small breed + mood pill when hovering over a pet.
+    pub show_mood_tooltips: bool,
     pub hotkeys: HotkeyConfig,
 }
 
@@ -144,6 +166,8 @@ impl Default for Config {
             scale: 2,
             focus_mode: false,
             visible: true,
+            auto_pause_fullscreen: true,
+            show_mood_tooltips: true,
             hotkeys: HotkeyConfig::default(),
         }
     }
@@ -164,6 +188,12 @@ impl Config {
         }
         if HotkeyBinding::parse(&self.hotkeys.toss_ball).is_none() {
             self.hotkeys.toss_ball = DEFAULT_TOSS_BALL.to_string();
+        }
+        if HotkeyBinding::parse(&self.hotkeys.call_pets).is_none() {
+            self.hotkeys.call_pets = DEFAULT_CALL_PETS.to_string();
+        }
+        if HotkeyBinding::parse(&self.hotkeys.toggle_menu).is_none() {
+            self.hotkeys.toggle_menu = DEFAULT_TOGGLE_MENU.to_string();
         }
         self
     }
@@ -253,6 +283,8 @@ mod tests {
             scale: 3,
             focus_mode: true,
             visible: false,
+            auto_pause_fullscreen: false,
+            show_mood_tooltips: false,
             hotkeys: HotkeyConfig {
                 toggle_visible: "Ctrl+Shift+P".into(),
                 ..HotkeyConfig::default()
@@ -270,7 +302,11 @@ mod tests {
         assert_eq!(parsed.dogs, 1);
         assert_eq!(parsed.scale, 2);
         assert!(parsed.focus_mode);
+        assert!(parsed.auto_pause_fullscreen);
+        assert!(parsed.show_mood_tooltips);
         assert_eq!(parsed.hotkeys.toggle_visible, "Ctrl+Alt+P");
+        assert_eq!(parsed.hotkeys.call_pets, "Ctrl+Alt+C");
+        assert_eq!(parsed.hotkeys.toggle_menu, "Ctrl+Alt+M");
     }
 
     #[test]
@@ -281,10 +317,14 @@ mod tests {
             scale: 0,
             focus_mode: false,
             visible: true,
+            auto_pause_fullscreen: true,
+            show_mood_tooltips: true,
             hotkeys: HotkeyConfig {
                 toggle_visible: "P".into(), // no modifier -> invalid
                 toggle_laser: "ctrl + alt + l".into(),
                 toss_ball: "Bogus+Key".into(),
+                call_pets: "C".into(),
+                toggle_menu: "Ctrl+Alt+M".into(),
             },
         }
         .sanitized();
@@ -294,6 +334,8 @@ mod tests {
         assert_eq!(cfg.hotkeys.toggle_visible, "Ctrl+Alt+P");
         assert_eq!(cfg.hotkeys.toggle_laser, "ctrl + alt + l");
         assert_eq!(cfg.hotkeys.toss_ball, "Ctrl+Alt+B");
+        assert_eq!(cfg.hotkeys.call_pets, "Ctrl+Alt+C");
+        assert_eq!(cfg.hotkeys.toggle_menu, "Ctrl+Alt+M");
 
         let high = Config {
             scale: 9,

@@ -16,14 +16,22 @@ pub const LAND_SQUASH_TIME: f32 = 0.14;
 /// How long the wake-up stretch frame plays after a nap.
 pub const STRETCH_TIME: f32 = 0.45;
 
-pub const CAT_BREED_NAMES: [&str; 5] = [
+pub const CAT_BREED_NAMES: [&str; 7] = [
     "Orange Tabby",
     "Tuxedo",
     "Calico",
     "Siamese",
     "Black Cat",
+    "Russian Blue",
+    "Cream",
 ];
-pub const DOG_BREED_NAMES: [&str; 4] = ["Corgi", "Shiba Inu", "Golden Retriever", "Husky"];
+pub const DOG_BREED_NAMES: [&str; 5] = [
+    "Corgi",
+    "Shiba Inu",
+    "Golden Retriever",
+    "Husky",
+    "Beagle",
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Species {

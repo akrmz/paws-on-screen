@@ -214,7 +214,9 @@ impl Overlay {
         // Global cursor position in points, origin at the bottom-left of the
         // primary screen.
         let p = NSEvent::mouseLocation();
-        let left_down = NSEvent::pressedMouseButtons() & 1 != 0;
+        let buttons = NSEvent::pressedMouseButtons();
+        let left_down = buttons & 1 != 0;
+        let right_down = buttons & 2 != 0;
         let gx = ((p.x - self.screen_origin.0) * self.scale).round() as i32;
         let gy = ((self.screen_origin.1 + self.screen_size.1 - p.y) * self.scale).round() as i32;
         let (lx, ly) = self.metrics.to_local(gx, gy);
@@ -224,6 +226,7 @@ impl Overlay {
             local_x: lx,
             local_y: ly,
             left_down,
+            right_down,
             inside: self.metrics.contains_global(gx, gy),
         }
     }

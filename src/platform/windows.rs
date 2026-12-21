@@ -25,7 +25,7 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::System::Threading::{CreateMutexW, GetCurrentProcessId};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW,
     GetWindowRect, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed,
@@ -254,6 +254,7 @@ impl Overlay {
         }
         // SAFETY: no arguments; high bit of the return value is the key-down state.
         let left_down = unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) } < 0;
+        let right_down = unsafe { GetAsyncKeyState(VK_RBUTTON.0 as i32) } < 0;
         let (local_x, local_y) = self.metrics.to_local(point.x, point.y);
         CursorSample {
             global_x: point.x,
@@ -261,6 +262,7 @@ impl Overlay {
             local_x,
             local_y,
             left_down,
+            right_down,
             inside: self.metrics.contains_global(point.x, point.y),
         }
     }
@@ -498,25 +500,29 @@ unsafe fn window_bounds(hwnd: HWND) -> Option<RECT> {
 }
 
 /// Shell surfaces that cover the whole monitor but are not fullscreen apps.
+/// Compares UTF-16 slices directly to avoid a heap allocation on every poll.
 unsafe fn is_shell_class(hwnd: HWND) -> bool {
     let mut buf = [0u16; 64];
     let len = GetClassNameW(hwnd, &mut buf);
     if len <= 0 {
         return false;
     }
-    let class = String::from_utf16_lossy(&buf[..len as usize]);
-    matches!(
-        class.as_str(),
-        "Progman"
-            | "WorkerW"
-            | "Shell_TrayWnd"
-            | "Shell_SecondaryTrayWnd"
-            | "Windows.UI.Core.CoreWindow"
-            | "MultitaskingViewFrame"
-            | "TaskListThumbnailWnd"
-            | "ForegroundStaging"
-            | "XamlExplorerHostIslandWindow"
-    )
+    let slice = &buf[..len as usize];
+    const SHELL_CLASSES: &[&str] = &[
+        "Progman",
+        "WorkerW",
+        "Shell_TrayWnd",
+        "Shell_SecondaryTrayWnd",
+        "Windows.UI.Core.CoreWindow",
+        "MultitaskingViewFrame",
+        "TaskListThumbnailWnd",
+        "ForegroundStaging",
+        "XamlExplorerHostIslandWindow",
+    ];
+    SHELL_CLASSES.iter().any(|name| {
+        slice.len() == name.len()
+            && slice.iter().zip(name.bytes()).all(|(&u, b)| u == b as u16)
+    })
 }
 
 #[cfg(test)]

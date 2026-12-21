@@ -25,8 +25,10 @@ use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 use crate::config::{Config, HotkeyBinding, MAX_PETS_PER_SPECIES, MAX_SCALE, MIN_SCALE};
 use crate::tray::{
     hotkey_bindings, menu_id_for_cats, menu_id_for_dogs, menu_id_for_scale, parse_menu_id,
-    TrayAction, TrayEvent, MENU_ID_DROP_TREATS, MENU_ID_FOCUS_MODE, MENU_ID_LASER, MENU_ID_QUIT,
-    MENU_ID_TOGGLE_VISIBLE, MENU_ID_TOSS_BALL, MENU_ID_TOSS_TENNIS, MENU_ID_TOSS_YARN,
+    TrayAction, TrayEvent, MENU_ID_CALL_PETS, MENU_ID_DROP_TREATS, MENU_ID_FOCUS_MODE,
+    MENU_ID_LASER, MENU_ID_QUIT, MENU_ID_TOGGLE_AUTO_PAUSE, MENU_ID_TOGGLE_MENU,
+    MENU_ID_TOGGLE_TOOLTIPS, MENU_ID_TOGGLE_VISIBLE, MENU_ID_TOSS_BALL, MENU_ID_TOSS_TENNIS,
+    MENU_ID_TOSS_YARN,
 };
 
 pub struct Tray {
@@ -34,8 +36,13 @@ pub struct Tray {
     _icon: TrayIcon,
     _menu: Menu,
     toggle_item: MenuItem,
+    quick_menu_item: MenuItem,
+    call_item: MenuItem,
     focus_item: CheckMenuItem,
     laser_item: CheckMenuItem,
+    ball_item: MenuItem,
+    tooltips_item: CheckMenuItem,
+    autopause_item: CheckMenuItem,
     cats_items: Vec<CheckMenuItem>,
     dogs_items: Vec<CheckMenuItem>,
     scale_items: Vec<CheckMenuItem>,
@@ -58,7 +65,19 @@ impl Tray {
 
         let toggle_item = MenuItem::with_id(
             MENU_ID_TOGGLE_VISIBLE,
-            visibility_label(config.visible),
+            visibility_label(config.visible, &config.hotkeys.toggle_visible),
+            true,
+            None,
+        );
+        let quick_menu_item = MenuItem::with_id(
+            MENU_ID_TOGGLE_MENU,
+            format!("Quick Menu ({})", config.hotkeys.toggle_menu),
+            true,
+            None,
+        );
+        let call_item = MenuItem::with_id(
+            MENU_ID_CALL_PETS,
+            format!("Call All Pets ({})", config.hotkeys.call_pets),
             true,
             None,
         );
@@ -71,7 +90,7 @@ impl Tray {
         );
         let laser_item = CheckMenuItem::with_id(
             MENU_ID_LASER,
-            "Laser Pointer",
+            format!("Laser Pointer ({})", config.hotkeys.toggle_laser),
             true,
             false,
             None,
@@ -107,7 +126,12 @@ impl Tray {
 
         let yarn_item = MenuItem::with_id(MENU_ID_TOSS_YARN, "Toss Yarn Ball", true, None);
         let tennis_item = MenuItem::with_id(MENU_ID_TOSS_TENNIS, "Toss Tennis Ball", true, None);
-        let ball_item = MenuItem::with_id(MENU_ID_TOSS_BALL, "Toss Ball (Ctrl+Alt+B)", true, None);
+        let ball_item = MenuItem::with_id(
+            MENU_ID_TOSS_BALL,
+            format!("Toss Ball ({})", config.hotkeys.toss_ball),
+            true,
+            None,
+        );
         let treat_item = MenuItem::with_id(MENU_ID_DROP_TREATS, "Drop Treats", true, None);
         let toys_menu = Submenu::with_id("toys", "Toys", true);
         let _ = toys_menu.append_items(&[
@@ -133,16 +157,36 @@ impl Tray {
             scale_items.push(item);
         }
 
+        let tooltips_item = CheckMenuItem::with_id(
+            MENU_ID_TOGGLE_TOOLTIPS,
+            "Show Breed & Mood Tags",
+            true,
+            config.show_mood_tooltips,
+            None,
+        );
+        let autopause_item = CheckMenuItem::with_id(
+            MENU_ID_TOGGLE_AUTO_PAUSE,
+            "Pause for Fullscreen Apps",
+            true,
+            config.auto_pause_fullscreen,
+            None,
+        );
+        let prefs_menu = Submenu::with_id("prefs", "Options", true);
+        let _ = prefs_menu.append_items(&[&tooltips_item, &autopause_item]);
+
         let quit_item = MenuItem::with_id(MENU_ID_QUIT, "Quit PawsOnScreen", true, None);
 
         let _ = menu.append_items(&[
             &toggle_item,
+            &quick_menu_item,
+            &call_item,
             &focus_item,
             &PredefinedMenuItem::separator(),
             &cats_menu,
             &dogs_menu,
             &toys_menu,
             &scale_menu,
+            &prefs_menu,
             &PredefinedMenuItem::separator(),
             &quit_item,
         ]);
@@ -208,7 +252,7 @@ impl Tray {
                 return;
             }
             if let Some((_, action)) = id_actions.iter().find(|(id, _)| *id == event.id()) {
-                notify_hotkey(TrayEvent::Hotkey(action.clone()));
+                notify_hotkey(TrayEvent::Hotkey(*action));
             }
         }));
 
@@ -216,8 +260,13 @@ impl Tray {
             _icon: tray_icon,
             _menu: menu,
             toggle_item,
+            quick_menu_item,
+            call_item,
             focus_item,
             laser_item,
+            ball_item,
+            tooltips_item,
+            autopause_item,
             cats_items,
             dogs_items,
             scale_items,
@@ -226,11 +275,22 @@ impl Tray {
         })
     }
 
-    /// Refresh check marks and labels after the config or world state changed.
+    /// Refresh check marks and dynamic hotkey labels after config or world changes.
     pub fn sync(&self, config: &Config, laser_on: bool) {
-        self.toggle_item.set_text(visibility_label(config.visible));
+        self.toggle_item
+            .set_text(visibility_label(config.visible, &config.hotkeys.toggle_visible));
+        self.quick_menu_item
+            .set_text(format!("Quick Menu ({})", config.hotkeys.toggle_menu));
+        self.call_item
+            .set_text(format!("Call All Pets ({})", config.hotkeys.call_pets));
+        self.ball_item
+            .set_text(format!("Toss Ball ({})", config.hotkeys.toss_ball));
+        self.laser_item
+            .set_text(format!("Laser Pointer ({})", config.hotkeys.toggle_laser));
         self.focus_item.set_checked(config.focus_mode);
         self.laser_item.set_checked(laser_on);
+        self.tooltips_item.set_checked(config.show_mood_tooltips);
+        self.autopause_item.set_checked(config.auto_pause_fullscreen);
         for (n, item) in self.cats_items.iter().enumerate() {
             item.set_checked(n as u8 == config.cats);
         }
@@ -251,11 +311,11 @@ impl Drop for Tray {
     }
 }
 
-fn visibility_label(visible: bool) -> &'static str {
+fn visibility_label(visible: bool, hotkey: &str) -> String {
     if visible {
-        "Hide Pets (Ctrl+Alt+P)"
+        format!("Hide Pets ({hotkey})")
     } else {
-        "Show Pets (Ctrl+Alt+P)"
+        format!("Show Pets ({hotkey})")
     }
 }
 

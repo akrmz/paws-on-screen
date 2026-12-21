@@ -132,6 +132,7 @@ pub struct CursorSample {
     pub local_x: i32,
     pub local_y: i32,
     pub left_down: bool,
+    pub right_down: bool,
     pub inside: bool,
 }
 
@@ -143,6 +144,7 @@ impl CursorSample {
             local_x: 0,
             local_y: 0,
             left_down: false,
+            right_down: false,
             inside: false,
         }
     }

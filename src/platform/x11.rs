@@ -331,12 +331,14 @@ impl Overlay {
         let gy = reply.root_y as i32;
         let left_down = reply.mask.contains(KeyButMask::BUTTON1);
         let (lx, ly) = self.metrics.to_local(gx, gy);
+        let right_down = reply.mask.contains(xproto::KeyButMask::BUTTON3);
         CursorSample {
             global_x: gx,
             global_y: gy,
             local_x: lx,
             local_y: ly,
             left_down,
+            right_down,
             inside: self.metrics.contains_global(gx, gy),
         }
     }

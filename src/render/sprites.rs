@@ -196,40 +196,98 @@ const CAT_SIAMESE: Lookup = over(
 const CAT_BLACK: Lookup = over(
     &CAT_TABBY,
     &[
-        (b'o', 0x0e0e14),
-        (b'k', 0x121218),
-        (b's', 0x1f1f28),
-        (b'b', 0x2a2a34),
-        (b'd', 0x3c3c4c),
-        (b't', 0x5a5a72),
-        (b'f', 0x22222c),
-        (b'a', 0x22222c),
-        (b'l', 0x3a3a46),
-        (b'w', 0x55556a),
-        (b'p', 0x4a3a48),
-        (b'u', 0x4a3a48),
-        (b'e', 0x1a120e),
-        (b'i', 0xffc93c),
-        (b'h', 0xfff6c8),
-        (b'c', 0xd94a4a),
+        (b'o', 0x161620),
+        (b'k', 0x1b1b26),
+        (b's', 0x262634),
+        (b'b', 0x323242),
+        (b'd', 0x45455a),
+        (b't', 0x6c6c8a),
+        (b'f', 0x282838),
+        (b'a', 0x282838),
+        (b'l', 0x424256),
+        (b'w', 0x64647c),
+        (b'p', 0x5c4654),
+        (b'u', 0x5c4654),
+        (b'e', 0x161214),
+        (b'i', 0xffcc3d),
+        (b'h', 0xfff8cf),
+        (b'c', 0xe04f4f),
         (b'r', 0xe86a6a),
-        (b'n', 0x5a4a55),
+        (b'n', 0x6b5663),
     ],
 );
 
-static CAT_PALETTES: [Lookup; 5] = [CAT_TABBY, CAT_TUXEDO, CAT_CALICO, CAT_SIAMESE, CAT_BLACK];
+const CAT_RUSSIAN_BLUE: Lookup = over(
+    &CAT_TABBY,
+    &[
+        (b'o', 0x252d3a),
+        (b'k', 0x465368),
+        (b's', 0x627289),
+        (b'b', 0x7e90a8),
+        (b'd', 0x9cb0c8),
+        (b't', 0xc8d8ea),
+        (b'f', 0x6c7f98),
+        (b'a', 0x56667c),
+        (b'l', 0xb8c8da),
+        (b'w', 0xe4eef6),
+        (b'p', 0xc898a2),
+        (b'u', 0xc898a2),
+        (b'e', 0x181c20),
+        (b'i', 0x54d482),
+        (b'h', 0xffffff),
+        (b'c', 0xd98a3f),
+        (b'r', 0xe87a7a),
+        (b'n', 0x7a6a78),
+    ],
+);
+
+const CAT_CREAM: Lookup = over(
+    &CAT_TABBY,
+    &[
+        (b'o', 0x4a3828),
+        (b'k', 0xb99d76),
+        (b's', 0xd3b991),
+        (b'b', 0xefdcb8),
+        (b'd', 0xfaebd0),
+        (b't', 0xfff8ea),
+        (b'f', 0xe2c79d),
+        (b'a', 0xc7a778),
+        (b'l', 0xfff5e4),
+        (b'w', 0xfffcf4),
+        (b'p', 0xf2a6a0),
+        (b'u', 0xf2a6a0),
+        (b'e', 0x1a120e),
+        (b'i', 0x4892dc),
+        (b'h', 0xffffff),
+        (b'c', 0x5a8cd8),
+        (b'r', 0xe86a6a),
+        (b'n', 0xe29288),
+    ],
+);
+
+static CAT_PALETTES: [Lookup; 7] = [
+    CAT_TABBY,
+    CAT_TUXEDO,
+    CAT_CALICO,
+    CAT_SIAMESE,
+    CAT_BLACK,
+    CAT_RUSSIAN_BLUE,
+    CAT_CREAM,
+];
 
 // ---------------------------------------------------------------------------
 // Dog breed palettes (dedicated 32x32 dog atlas; every role defined in CORGI)
+// Every breed overrides its full 3D shading ramp (o, k, s, b, d, t, f, a) so
+// highlights and shadows stay harmonious across all screens.
 // ---------------------------------------------------------------------------
 
 /// Corgi (reference dog palette; defines every role).
 const DOG_CORGI: Lookup = make(&[
     (b'o', 0x3a2418),
-    (b'k', 0xa8662a),
-    (b's', 0xc47a35),
+    (b'k', 0x9b5a22),
+    (b's', 0xbe7330),
     (b'b', 0xd98a3f),
-    (b'd', 0xe8a45a),
+    (b'd', 0xeba85e),
     (b't', 0xffd9a8),
     (b'f', 0xe8a45a),
     (b'l', 0xfff4e2),
@@ -238,7 +296,7 @@ const DOG_CORGI: Lookup = make(&[
     (b'e', 0x2b1d16),
     (b'i', 0x6a4a2a),
     (b'h', 0xffffff),
-    (b'a', 0xc9742e),
+    (b'a', 0xb86624),
     (b'c', 0x3fa7a3),
     (b'r', 0xe86a6a),
     (b'n', 0x4a2c22),
@@ -250,14 +308,21 @@ const DOG_SHIBA: Lookup = over(
     &DOG_CORGI,
     &[
         (b'o', 0x3a2214),
+        (b'k', 0x904318),
+        (b's', 0xb85824),
         (b'b', 0xd9722f),
-        (b'a', 0xc25f22),
-        (b'd', 0xe89454),
+        (b'a', 0xb2521e),
+        (b'd', 0xec9658),
+        (b't', 0xffcfa0),
+        (b'f', 0xe38444),
         (b'l', 0xfbe7c8),
         (b'w', 0xfff3e0),
         (b'p', 0xf7d9b0),
         (b'u', 0xf7d9b0),
-        (b'n', 0x3a2214),
+        (b'c', 0x4a7cc8),
+        (b'e', 0x231712),
+        (b'i', 0x5c3c22),
+        (b'n', 0x2e1c14),
     ],
 );
 
@@ -266,36 +331,69 @@ const DOG_GOLDEN: Lookup = over(
     &DOG_CORGI,
     &[
         (b'o', 0x4a3018),
+        (b'k', 0xa67426),
+        (b's', 0xc99236),
         (b'b', 0xe8b04a),
-        (b'a', 0xd39a3a),
-        (b'd', 0xf2c66a),
+        (b'a', 0xbf882e),
+        (b'd', 0xf5ca6e),
+        (b't', 0xffe8a8),
+        (b'f', 0xe8b654),
         (b'l', 0xf9e2ae),
-        (b'w', 0xfff3d6),
-        (b'p', 0xd39a3a),
-        (b'u', 0xd39a3a),
+        (b'w', 0xfff5d8),
+        (b'p', 0xc99236),
+        (b'u', 0xc99236),
         (b'c', 0xd94a4a),
-        (b'e', 0x3a2a16),
-        (b'n', 0x4a3018),
+        (b'e', 0x2c1e12),
+        (b'i', 0x5a3a1e),
+        (b'n', 0x3b2618),
     ],
 );
 
 const DOG_HUSKY: Lookup = over(
     &DOG_CORGI,
     &[
-        (b'o', 0x232a33),
+        (b'o', 0x1e2630),
+        (b'k', 0x4d5866),
+        (b's', 0x6c7786),
         (b'b', 0x8c96a3),
-        (b'a', 0x6f7a88),
-        (b'd', 0xa9b3bf),
-        (b'l', 0xf4f6f8),
+        (b'a', 0x5c6674),
+        (b'd', 0xacb6c4),
+        (b't', 0xdce4ee),
+        (b'f', 0x7b8696),
+        (b'l', 0xf4f6f9),
         (b'w', 0xffffff),
-        (b'p', 0x5a636e),
-        (b'u', 0x5a636e),
-        (b'e', 0x5ab8e8),
+        (b'p', 0x5c6674),
+        (b'u', 0x8c96a3),
+        (b'c', 0xd94a5a),
+        (b'e', 0x1a202c),
+        (b'i', 0x5ab8f0),
         (b'n', 0x232a33),
     ],
 );
 
-static DOG_PALETTES: [Lookup; 4] = [DOG_CORGI, DOG_SHIBA, DOG_GOLDEN, DOG_HUSKY];
+const DOG_BEAGLE: Lookup = over(
+    &DOG_CORGI,
+    &[
+        (b'o', 0x2d201a),
+        (b'k', 0x6c4224),
+        (b's', 0x8c5832),
+        (b'b', 0xb07244),
+        (b'a', 0x382d28),
+        (b'd', 0xc98c5c),
+        (b't', 0xeac098),
+        (b'f', 0x9c6438),
+        (b'l', 0xfaf2e6),
+        (b'w', 0xffffff),
+        (b'p', 0x8c5832),
+        (b'u', 0x754726),
+        (b'c', 0x3f9a6e),
+        (b'e', 0x221814),
+        (b'i', 0x5a3a22),
+        (b'n', 0x261a16),
+    ],
+);
+
+static DOG_PALETTES: [Lookup; 5] = [DOG_CORGI, DOG_SHIBA, DOG_GOLDEN, DOG_HUSKY, DOG_BEAGLE];
 
 /// Lookup table for a pet's species and breed (wraps on out-of-range breeds).
 pub fn pet_palette(species: Species, breed: usize) -> &'static Lookup {
@@ -825,5 +923,38 @@ mod tests {
         let bfly = Critter::new(2, CritterKind::Butterfly, Vec2::new(100.0, 100.0), Vec2::new(800.0, 600.0), &mut rng);
         let s = critter_sprite(bfly.kind, bfly.variant, 0.0);
         assert_eq!(s.rows.len(), 7);
+    }
+
+    #[test]
+    fn no_palette_color_collides_with_transparent_key() {
+        for species in [Species::Cat, Species::Dog] {
+            for breed in 0..species.breed_count() {
+                let table = pet_palette(species, breed);
+                for &color in table.iter() {
+                    if color != 0 {
+                        assert_ne!(
+                            color & 0x00FF_FFFF,
+                            crate::TRANSPARENT_KEY_RGB,
+                            "{species:?} breed {breed} collides with transparent color key"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn husky_shading_ramp_uses_cool_grey_tones() {
+        let husky = pet_palette(Species::Dog, 3);
+        for role in *b"ksbdt" {
+            let rgb = husky[role as usize];
+            let r = (rgb >> 16) & 0xFF;
+            let b = rgb & 0xFF;
+            assert!(
+                b >= r,
+                "husky role '{}' (0x{rgb:06x}) should be cool grey/blue, not warm orange",
+                role as char
+            );
+        }
     }
 }

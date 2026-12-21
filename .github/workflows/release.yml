@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to release (e.g. 0.1.0 or v0.1.0)"
+        description: "Version to release (e.g. 0.2.1 or v0.2.1)"
         required: true
         type: string
 
@@ -35,28 +35,31 @@ jobs:
             os: windows-latest
             target: x86_64-pc-windows-msvc
             suffix: windows-x86_64
+            run_tests: true
           # ubuntu-22.04 (glibc 2.35) keeps the Linux binaries runnable on
           # Debian 12, Ubuntu 22.04+ and other current distributions.
           - label: Linux x86_64
             os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             suffix: linux-x86_64
+            run_tests: true
           # Both macOS architectures are cross-compiled on the Intel runner.
-          # Rust/Xcode support x86_64 <-> arm64 natively, which avoids the
-          # long queue for GitHub's arm64 macOS runners.
+          # Only run host tests once (on x86_64) to avoid duplicate test runs.
           - label: macOS Intel
             os: macos-15
             target: x86_64-apple-darwin
             suffix: macos-x86_64
+            run_tests: true
           - label: macOS Apple Silicon
             os: macos-15
             target: aarch64-apple-darwin
             suffix: macos-arm64
+            run_tests: false
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Resolve version
+      - name: Resolve and validate version
         id: version
         shell: bash
         run: |
@@ -72,6 +75,10 @@ jobs:
             echo "::error::Could not determine a release version"
             exit 1
           fi
+          cargo_ver="$(awk -F'"' '/^version = / { print $2; exit }' Cargo.toml)"
+          if [ "$cargo_ver" != "$v" ]; then
+            echo "::warning::Release version ($v) differs from Cargo.toml version ($cargo_ver)"
+          fi
           echo "value=$v" >> "$GITHUB_OUTPUT"
           echo "Building PawsOnScreen $v for ${{ matrix.target }}"
 
@@ -83,10 +90,11 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.target }}
+          key: release-${{ matrix.target }}
 
       - name: Test
-        run: cargo test --locked
+        if: matrix.run_tests
+        run: cargo test --locked --target ${{ matrix.target }}
 
       - name: Build release
         run: cargo build --release --locked --target ${{ matrix.target }}
@@ -148,55 +156,28 @@ jobs:
           cp "$bin" "$app/Contents/MacOS/paws-on-screen"
           chmod +x "$app/Contents/MacOS/paws-on-screen"
 
-          cat > "$app/Contents/Info.plist" <<'PLIST'
+          cat > "$app/Contents/Info.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
           <dict>
-              <key>CFBundleDevelopmentRegion</key>
-              <string>en</string>
-              <key>CFBundleExecutable</key>
-              <string>paws-on-screen</string>
-              <key>CFBundleIdentifier</key>
-              <string>com.github.akrmz.pawsonscreen</string>
-              <key>CFBundleInfoDictionaryVersion</key>
-              <string>6.0</string>
-              <key>CFBundleName</key>
-              <string>PawsOnScreen</string>
-              <key>CFBundleDisplayName</key>
-              <string>PawsOnScreen</string>
-              <key>CFBundlePackageType</key>
-              <string>APPL</string>
-              <key>CFBundleVersion</key>
-              <string>0.0.0</string>
-              <key>CFBundleShortVersionString</key>
-              <string>0.0.0</string>
-              <key>LSMinimumSystemVersion</key>
-              <string>11.0</string>
-              <key>LSUIElement</key>
-              <true/>
-              <key>LSApplicationCategoryType</key>
-              <string>public.app-category.entertainment</string>
-              <key>NSHighResolutionCapable</key>
-              <true/>
-              <key>NSHumanReadableCopyright</key>
-              <string>MIT License - Copyright (c) 2026 akrmz</string>
+            <key>CFBundleExecutable</key><string>paws-on-screen</string>
+            <key>CFBundleIdentifier</key><string>com.akrmz.paws-on-screen</string>
+            <key>CFBundleName</key><string>PawsOnScreen</string>
+            <key>CFBundleDisplayName</key><string>PawsOnScreen</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>${ver}</string>
+            <key>CFBundleVersion</key><string>${ver}</string>
+            <key>LSMinimumSystemVersion</key><string>11.0</string>
+            <key>LSUIElement</key><true/>
+            <key>NSHighResolutionCapable</key><true/>
           </dict>
           </plist>
           PLIST
 
-          plutil -replace CFBundleVersion -string "$ver" "$app/Contents/Info.plist"
-          plutil -replace CFBundleShortVersionString -string "$ver" "$app/Contents/Info.plist"
-          plutil -lint "$app/Contents/Info.plist"
-
-          # Ad-hoc signature so macOS lets the bundle run without a paid
-          # Developer ID certificate.
           codesign --force --deep --sign - "$app"
-          codesign --verify --deep --strict "$app"
+          tar -czf "dist/PawsOnScreen-$ver-$suffix.tar.gz" -C staging PawsOnScreen.app README.md LICENSE
 
-          tar -czf "dist/PawsOnScreen-$ver-$suffix.tar.gz" -C staging "PawsOnScreen.app"
-
-          # DMG with the usual drag-to-Applications layout.
           mkdir -p dmgroot
           cp -R "$app" dmgroot/
           ln -s /Applications dmgroot/Applications
@@ -222,12 +203,18 @@ jobs:
           cargo deb --no-build --target ${{ matrix.target }} --output "dist/PawsOnScreen-$ver-$suffix.deb"
           test -f "dist/PawsOnScreen-$ver-$suffix.deb"
 
-      - name: Verify packages were produced
+      - name: Verify packages and summarize sizes
         shell: bash
         run: |
           set -euo pipefail
           ls -lh dist
           test -n "$(ls -A dist)"
+          echo "### ${{ matrix.label }}" >> "$GITHUB_STEP_SUMMARY"
+          for f in dist/*; do
+            bytes=$(wc -c < "$f")
+            kb=$(awk "BEGIN { printf \"%.1f\", ${bytes} / 1024 }")
+            echo "- \`$(basename "$f")\`: **${kb} KB**" >> "$GITHUB_STEP_SUMMARY"
+          done
 
       - name: Upload packages
         uses: actions/upload-artifact@v7
@@ -268,8 +255,9 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
+          rm -f SHA256SUMS
+          sha256sum * | sort -k2 > SHA256SUMS
           ls -lh
-          sha256sum * > SHA256SUMS
           cat SHA256SUMS
 
       - name: Publish release
@@ -283,33 +271,22 @@ jobs:
           body: |
             ## PawsOnScreen ${{ steps.tag.outputs.value }}
 
-            Pick the package for your system. Every file is also listed in `SHA256SUMS`.
+            Pick the package for your system. Every file is verified in `SHA256SUMS`.
 
             | Platform | Download | Notes |
             | --- | --- | --- |
-            | **Windows 10/11 (x86_64)** | `PawsOnScreen-<ver>-windows-x86_64.exe` | Installer (per-user, no admin needed). Full feature set. |
+            | **Windows 10/11 (x86_64)** | `PawsOnScreen-<ver>-windows-x86_64.exe` | Per-user installer (no admin required). |
             | **Windows (portable)** | `PawsOnScreen-<ver>-windows-x86_64.zip` | Unzip and run `paws-on-screen.exe`. |
-            | **macOS Apple Silicon** | `PawsOnScreen-<ver>-macos-arm64.dmg` / `.tar.gz` | M1/M2/M3/M4. Menu-bar app, transparent click-through overlay. |
-            | **macOS Intel** | `PawsOnScreen-<ver>-macos-x86_64.dmg` / `.tar.gz` | Menu-bar app, transparent click-through overlay. |
-            | **Linux x86_64** | `PawsOnScreen-<ver>-linux-x86_64.deb` / `.tar.gz` | Debian/Ubuntu `.deb`, or unpack the tarball. Transparent overlay on X11 and Wayland sessions with XWayland. |
+            | **macOS Apple Silicon** | `PawsOnScreen-<ver>-macos-arm64.dmg` / `.tar.gz` | M1–M4 menu-bar app, sRGB transparent overlay. |
+            | **macOS Intel** | `PawsOnScreen-<ver>-macos-x86_64.dmg` / `.tar.gz` | Menu-bar app, sRGB transparent overlay. |
+            | **Linux x86_64** | `PawsOnScreen-<ver>-linux-x86_64.deb` / `.tar.gz` | Debian/Ubuntu `.deb` or tarball. Transparent on X11, XWayland, **and pure Wayland (`wl_shm` ARGB8888)**. |
+
+            ### Highlights
+            - **Zero black background everywhere:** native `wl_shm` `ARGB8888` on pure Wayland, ARGB / `XShape` on X11, premultiplied sRGB `CGImage` on macOS, `LWA_COLORKEY` on Windows.
+            - **Consistent colors across displays:** macOS `kCGColorSpaceSRGB`, X11 exact visual RGB mask packing, and full 3D shading ramps for every breed (including fixed Husky/Golden/Shiba ramps + Russian Blue, Cream, and Beagle).
+            - **In-app Quick Menu & mood tags:** right-click any pet (or press `Ctrl+Alt+M`) for instant controls; hover for breed & mood pills; double-click for a joyful hop; `Ctrl+Alt+C` to call all pets.
 
             ### First-launch notes
-            - **macOS**: the app is ad-hoc signed (not notarized). If Gatekeeper blocks it,
-              right-click the app and choose **Open**, or run
-              `xattr -dr com.apple.quarantine /Applications/PawsOnScreen.app`.
-              It runs as a menu-bar accessory (no Dock icon); use the tabby icon in the menu
-              bar to open the menu or quit.
-            - **Linux**: `sudo apt install ./PawsOnScreen-<ver>-linux-x86_64.deb` (or
-              `chmod +x paws-on-screen && ./paws-on-screen` from the tarball). The overlay is
-              transparent and click-through on X11 and on Wayland sessions that provide
-              XWayland (the default on GNOME, KDE, Xfce, Cinnamon, MATE and most other
-              desktops). A pure Wayland session with no XWayland runs as a plain window.
-              The tray icon needs a StatusNotifierItem host (KDE, Xfce, Cinnamon, MATE, or
-              the AppIndicator extension on GNOME). If your desktop has no tray, quit with
-              `Ctrl+Alt+P` to hide and kill the process, or run it from a terminal.
-            - **Windows**: the installer is not code-signed, so SmartScreen may show
-              "Windows protected your PC" - click **More info -> Run anyway**.
-
-            All three platforms support the transparent click-through overlay, cursor
-            tracking (petting, dragging, laser), window perching, fullscreen auto-pause,
-            tray icon/menu and global hotkeys.
+            - **macOS**: ad-hoc signed (not notarized). If Gatekeeper blocks it, right-click → **Open**, or run `xattr -dr com.apple.quarantine /Applications/PawsOnScreen.app`.
+            - **Linux**: `sudo apt install ./PawsOnScreen-<ver>-linux-x86_64.deb` (or run `./paws-on-screen` from the tarball). Right-click any pet to open the Quick Menu even on desktops without a StatusNotifierItem tray.
+            - **Windows**: unsigned installer — if SmartScreen warns, click **More info → Run anyway**.

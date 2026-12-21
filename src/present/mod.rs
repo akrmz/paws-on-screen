@@ -22,6 +22,9 @@ use crate::math::Rect;
 mod soft;
 
 #[cfg(target_os = "linux")]
+pub(crate) mod wayland;
+
+#[cfg(target_os = "linux")]
 pub(crate) mod x11;
 
 #[cfg(target_os = "macos")]
@@ -31,6 +34,8 @@ mod macos;
 pub enum Presenter {
     #[cfg(any(windows, all(unix, not(target_os = "macos"))))]
     Soft(soft::SoftPresenter),
+    #[cfg(target_os = "linux")]
+    Wayland(Box<wayland::WaylandPresenter>),
     #[cfg(target_os = "linux")]
     X11(Box<x11::X11Presenter>),
     #[cfg(target_os = "macos")]
@@ -46,14 +51,18 @@ impl Presenter {
         }
         #[cfg(target_os = "linux")]
         {
-            // Prefer the X11 presenter (ARGB visual or XShape region). If winit
-            // fell back to Wayland there is no X11 window, so use softbuffer.
-            match x11::X11Presenter::new(window.clone()) {
-                Ok(presenter) => Ok(Presenter::X11(Box::new(presenter))),
+            // Prefer X11 ARGB/XShape when running on X11 or XWayland. On pure
+            // Wayland sessions use direct wl_shm ARGB8888 (never softbuffer's
+            // opaque Xrgb8888, which paints a black box over the desktop).
+            if let Ok(presenter) = x11::X11Presenter::new(window.clone()) {
+                return Ok(Presenter::X11(Box::new(presenter)));
+            }
+            match wayland::WaylandPresenter::new(window.clone()) {
+                Ok(presenter) => Ok(Presenter::Wayland(Box::new(presenter))),
                 Err(err) => {
                     eprintln!(
-                        "PawsOnScreen: X11 transparency unavailable ({err}); \
-                         using an opaque software surface"
+                        "PawsOnScreen: Wayland ARGB8888 unavailable ({err}); \
+                         falling back to software surface"
                     );
                     soft::SoftPresenter::new(window).map(Presenter::Soft)
                 }
@@ -71,6 +80,8 @@ impl Presenter {
         match self {
             #[cfg(any(windows, all(unix, not(target_os = "macos"))))]
             Presenter::Soft(p) => p.present(frame, width, height, regions),
+            #[cfg(target_os = "linux")]
+            Presenter::Wayland(p) => p.present(frame, width, height, regions),
             #[cfg(target_os = "linux")]
             Presenter::X11(p) => p.present(frame, width, height, regions),
             #[cfg(target_os = "macos")]

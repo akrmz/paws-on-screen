@@ -1,18 +1,28 @@
 //! A tiny CPU pixel canvas with clipped fills and integer nearest-neighbor
-//! indexed-pattern blitting. All colors are `0x00RRGGBB`; `0` is reserved as
-//! the "transparent" sentinel inside lookup tables.
+//! indexed-pattern blitting.
+//!
+//! In `ColorKey` mode colors are `0x00RRGGBB` and the background uses
+//! [`crate::TRANSPARENT_KEY_RGB`]. In `Alpha` mode opaque pixels carry
+//! `0xFF00_0000` (premultiplied ARGB) and empty pixels are `0x0000_0000`.
+//! Inside lookup tables, `0` is always reserved as the "transparent" sentinel.
 
 use crate::math::Rect;
+use crate::PixelMode;
 
 #[derive(Debug)]
 pub struct Canvas<'a> {
     pub pixels: &'a mut [u32],
     pub width: i32,
     pub height: i32,
+    pub mode: PixelMode,
 }
 
 impl<'a> Canvas<'a> {
     pub fn new(pixels: &'a mut [u32], width: u32, height: u32) -> Self {
+        Self::with_mode(pixels, width, height, PixelMode::ColorKey)
+    }
+
+    pub fn with_mode(pixels: &'a mut [u32], width: u32, height: u32, mode: PixelMode) -> Self {
         let width = width as i32;
         let height = height as i32;
         debug_assert!(pixels.len() >= width as usize * height as usize);
@@ -20,7 +30,13 @@ impl<'a> Canvas<'a> {
             pixels,
             width,
             height,
+            mode,
         }
+    }
+
+    #[inline]
+    pub fn encode(&self, rgb: u32) -> u32 {
+        self.mode.opaque(rgb)
     }
 
     pub fn fill(&mut self, color: u32) {
@@ -37,6 +53,63 @@ impl<'a> Canvas<'a> {
             let start = y as usize * w + r.x as usize;
             let end = start + r.w as usize;
             self.pixels[start..end].fill(color);
+        }
+    }
+
+    /// Draw a 1px rectangular border inside `rect`.
+    pub fn stroke_rect(&mut self, rect: Rect, color: u32) {
+        if rect.w <= 0 || rect.h <= 0 {
+            return;
+        }
+        self.fill_rect(Rect::new(rect.x, rect.y, rect.w, 1), color);
+        if rect.h > 1 {
+            self.fill_rect(Rect::new(rect.x, rect.bottom() - 1, rect.w, 1), color);
+        }
+        if rect.h > 2 {
+            self.fill_rect(Rect::new(rect.x, rect.y + 1, 1, rect.h - 2), color);
+            if rect.w > 1 {
+                self.fill_rect(Rect::new(rect.right() - 1, rect.y + 1, 1, rect.h - 2), color);
+            }
+        }
+    }
+
+    /// Blend a translucent RGB color over `rect` in `Alpha` mode, or fill it
+    /// solidly in `ColorKey` mode. `alpha` is in `0..=255`.
+    pub fn fill_rect_alpha(&mut self, rect: Rect, rgb: u32, alpha: u8) {
+        if self.mode == PixelMode::ColorKey || alpha == 255 {
+            self.fill_rect(rect, self.mode.opaque(rgb));
+            return;
+        }
+        if alpha == 0 {
+            return;
+        }
+        let Some(r) = rect.clamp_to_screen(self.width, self.height) else {
+            return;
+        };
+        let sr = (rgb >> 16) & 0xFF;
+        let sg = (rgb >> 8) & 0xFF;
+        let sb = rgb & 0xFF;
+        let sa = alpha as u32;
+        let inv = 255 - sa;
+        let prem_r = (sr * sa + 127) / 255;
+        let prem_g = (sg * sa + 127) / 255;
+        let prem_b = (sb * sa + 127) / 255;
+        let w = self.width as usize;
+        for y in r.y..r.bottom() {
+            let row = y as usize * w;
+            for x in r.x..r.right() {
+                let dst = self.pixels[row + x as usize];
+                let da = (dst >> 24) & 0xFF;
+                let dr = (dst >> 16) & 0xFF;
+                let dg = (dst >> 8) & 0xFF;
+                let db = dst & 0xFF;
+                let oa = sa + (da * inv + 127) / 255;
+                let or = prem_r + (dr * inv + 127) / 255;
+                let og = prem_g + (dg * inv + 127) / 255;
+                let ob = prem_b + (db * inv + 127) / 255;
+                self.pixels[row + x as usize] =
+                    (oa.min(255) << 24) | (or.min(255) << 16) | (og.min(255) << 8) | ob.min(255);
+            }
         }
     }
 
@@ -63,46 +136,85 @@ impl<'a> Canvas<'a> {
         flip_x: bool,
     ) {
         let scale = scale.max(1);
-        let rows = pattern.len() as i32;
         let cols = pattern.first().map_or(0, |r| r.len()) as i32;
+        if cols == 0 || pattern.is_empty() {
+            return;
+        }
+        let sprite_w = cols * scale;
+        let sprite_h = pattern.len() as i32 * scale;
+        if x + sprite_w <= 0 || x >= self.width || y + sprite_h <= 0 || y >= self.height {
+            return;
+        }
+        let alpha_mask = self.mode.alpha_mask();
+        let w = self.width as usize;
+        let fully_inside_x = x >= 0 && x + sprite_w <= self.width;
+
         for (row_idx, row) in pattern.iter().enumerate() {
             let py = y + row_idx as i32 * scale;
             if py + scale <= 0 || py >= self.height {
                 continue;
             }
-            for (col_idx, ch) in row.bytes().enumerate() {
-                if ch == b'.' || ch == b' ' {
-                    continue;
-                }
-                let color = lookup[ch as usize];
-                if color == 0 {
-                    continue;
-                }
-                let col = col_idx as i32;
-                let px = if flip_x {
-                    x + (cols - 1 - col) * scale
-                } else {
-                    x + col * scale
-                };
-                if px + scale <= 0 || px >= self.width {
-                    continue;
-                }
-                for dy in 0..scale {
-                    let yy = py + dy;
-                    if yy < 0 || yy >= self.height {
+            let dy_start = (-py).max(0);
+            let dy_end = scale.min(self.height - py);
+            let bytes = row.as_bytes();
+
+            if fully_inside_x {
+                // Fast unclipped path: slice fills let LLVM emit wide stores.
+                for (col_idx, &ch) in bytes.iter().enumerate() {
+                    if ch == b'.' || ch == b' ' {
                         continue;
                     }
-                    let row_start = yy as usize * self.width as usize;
-                    for dx in 0..scale {
-                        let xx = px + dx;
-                        if xx >= 0 && xx < self.width {
-                            self.pixels[row_start + xx as usize] = color;
+                    let raw = lookup[ch as usize];
+                    if raw == 0 {
+                        continue;
+                    }
+                    let color = raw | alpha_mask;
+                    let col = if flip_x {
+                        cols - 1 - col_idx as i32
+                    } else {
+                        col_idx as i32
+                    };
+                    let px = (x + col * scale) as usize;
+                    if scale == 1 {
+                        let start = (py + dy_start) as usize * w + px;
+                        self.pixels[start] = color;
+                    } else {
+                        let su = scale as usize;
+                        for dy in dy_start..dy_end {
+                            let start = (py + dy) as usize * w + px;
+                            self.pixels[start..start + su].fill(color);
                         }
+                    }
+                }
+            } else {
+                for (col_idx, &ch) in bytes.iter().enumerate() {
+                    if ch == b'.' || ch == b' ' {
+                        continue;
+                    }
+                    let raw = lookup[ch as usize];
+                    if raw == 0 {
+                        continue;
+                    }
+                    let color = raw | alpha_mask;
+                    let col = if flip_x {
+                        cols - 1 - col_idx as i32
+                    } else {
+                        col_idx as i32
+                    };
+                    let px = x + col * scale;
+                    if px + scale <= 0 || px >= self.width {
+                        continue;
+                    }
+                    let dx_start = (-px).max(0);
+                    let dx_end = scale.min(self.width - px);
+                    for dy in dy_start..dy_end {
+                        let start = (py + dy) as usize * w + (px + dx_start) as usize;
+                        let end = start + (dx_end - dx_start) as usize;
+                        self.pixels[start..end].fill(color);
                     }
                 }
             }
         }
-        let _ = rows;
     }
 
     /// Draw a filled circle (clipped). `cx`/`cy`/`radius` are in pixels.

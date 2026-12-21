@@ -16,13 +16,17 @@ pub const MENU_ID_TOSS_YARN: &str = "toss-yarn";
 pub const MENU_ID_TOSS_TENNIS: &str = "toss-tennis";
 pub const MENU_ID_TOSS_BALL: &str = "toss-ball";
 pub const MENU_ID_DROP_TREATS: &str = "drop-treats";
+pub const MENU_ID_CALL_PETS: &str = "call-pets";
+pub const MENU_ID_TOGGLE_MENU: &str = "toggle-menu";
+pub const MENU_ID_TOGGLE_TOOLTIPS: &str = "toggle-tooltips";
+pub const MENU_ID_TOGGLE_AUTO_PAUSE: &str = "toggle-auto-pause";
 pub const MENU_ID_QUIT: &str = "quit";
 pub const MENU_ID_CATS_PREFIX: &str = "cats-";
 pub const MENU_ID_DOGS_PREFIX: &str = "dogs-";
 pub const MENU_ID_SCALE_PREFIX: &str = "scale-";
 
-/// A user intent coming from the tray menu or a global hotkey.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A user intent coming from the tray menu, quick menu or a global hotkey.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrayAction {
     /// Show or hide the overlay (Ctrl+Alt+P by default).
     ToggleVisible,
@@ -37,6 +41,14 @@ pub enum TrayAction {
     /// Toss whichever ball suits the current cast (Ctrl+Alt+B by default).
     TossBall,
     DropTreats,
+    /// Summon awake pets playfully to the cursor (Ctrl+Alt+C by default).
+    CallPets,
+    /// Open or close the floating pixel-art quick menu (Ctrl+Alt+M by default).
+    ToggleMenu,
+    /// Toggle hover breed + mood tags above pets.
+    ToggleTooltips,
+    /// Toggle automatic pause/hide for fullscreen apps.
+    ToggleAutoPause,
     SetScale(u8),
     Quit,
 }
@@ -71,6 +83,10 @@ pub fn parse_menu_id(id: &str) -> Option<TrayAction> {
         MENU_ID_TOSS_TENNIS => Some(TrayAction::TossTennis),
         MENU_ID_TOSS_BALL => Some(TrayAction::TossBall),
         MENU_ID_DROP_TREATS => Some(TrayAction::DropTreats),
+        MENU_ID_CALL_PETS => Some(TrayAction::CallPets),
+        MENU_ID_TOGGLE_MENU => Some(TrayAction::ToggleMenu),
+        MENU_ID_TOGGLE_TOOLTIPS => Some(TrayAction::ToggleTooltips),
+        MENU_ID_TOGGLE_AUTO_PAUSE => Some(TrayAction::ToggleAutoPause),
         MENU_ID_QUIT => Some(TrayAction::Quit),
         other => {
             if let Some(rest) = other.strip_prefix(MENU_ID_CATS_PREFIX) {
@@ -95,8 +111,8 @@ pub fn parse_menu_id(id: &str) -> Option<TrayAction> {
     }
 }
 
-/// The three global hotkeys, in registration order, paired with their actions.
-pub fn hotkey_bindings(config: &Config) -> [(HotkeyBinding, TrayAction); 3] {
+/// The five global hotkeys, in registration order, paired with their actions.
+pub fn hotkey_bindings(config: &Config) -> [(HotkeyBinding, TrayAction); 5] {
     [
         (
             config.hotkeys.binding_toggle_visible(),
@@ -107,6 +123,8 @@ pub fn hotkey_bindings(config: &Config) -> [(HotkeyBinding, TrayAction); 3] {
             TrayAction::ToggleLaser,
         ),
         (config.hotkeys.binding_toss_ball(), TrayAction::TossBall),
+        (config.hotkeys.binding_call_pets(), TrayAction::CallPets),
+        (config.hotkeys.binding_toggle_menu(), TrayAction::ToggleMenu),
     ]
 }
 
@@ -135,6 +153,10 @@ mod tests {
             (MENU_ID_TOSS_TENNIS, TrayAction::TossTennis),
             (MENU_ID_TOSS_BALL, TrayAction::TossBall),
             (MENU_ID_DROP_TREATS, TrayAction::DropTreats),
+            (MENU_ID_CALL_PETS, TrayAction::CallPets),
+            (MENU_ID_TOGGLE_MENU, TrayAction::ToggleMenu),
+            (MENU_ID_TOGGLE_TOOLTIPS, TrayAction::ToggleTooltips),
+            (MENU_ID_TOGGLE_AUTO_PAUSE, TrayAction::ToggleAutoPause),
             (MENU_ID_QUIT, TrayAction::Quit),
         ];
         for (id, action) in cases {
@@ -171,6 +193,10 @@ mod tests {
         assert_eq!(bindings[1].1, TrayAction::ToggleLaser);
         assert_eq!(bindings[2].0, HotkeyBinding::parse("Ctrl+Alt+B").unwrap());
         assert_eq!(bindings[2].1, TrayAction::TossBall);
+        assert_eq!(bindings[3].0, HotkeyBinding::parse("Ctrl+Alt+C").unwrap());
+        assert_eq!(bindings[3].1, TrayAction::CallPets);
+        assert_eq!(bindings[4].0, HotkeyBinding::parse("Ctrl+Alt+M").unwrap());
+        assert_eq!(bindings[4].1, TrayAction::ToggleMenu);
     }
 
     #[test]

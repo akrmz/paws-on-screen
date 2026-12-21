@@ -17,7 +17,7 @@ use winit::window::Window;
 use x11rb::connection::Connection;
 use x11rb::protocol::shape::{ConnectionExt as _, SK, SO};
 use x11rb::protocol::xproto::{
-    self, ClipOrdering, ConnectionExt as _, CreateGCAux, ImageFormat,
+    self, ClipOrdering, ConnectionExt as _, CreateGCAux, ImageFormat, VisualClass,
 };
 use x11rb::rust_connection::RustConnection;
 
@@ -28,6 +28,33 @@ use crate::TRANSPARENT_KEY_RGB;
 /// Largest number of rows uploaded in a single PutImage request.
 const BAND_ROWS: i32 = 64;
 
+struct ChannelShift {
+    shift: u32,
+    bits: u32,
+}
+
+impl ChannelShift {
+    fn from_mask(mask: u32) -> Self {
+        if mask == 0 {
+            return Self { shift: 0, bits: 0 };
+        }
+        let shift = mask.trailing_zeros();
+        let bits = (mask >> shift).trailing_ones();
+        Self { shift, bits }
+    }
+
+    #[inline]
+    fn pack(&self, value8: u32) -> u32 {
+        if self.bits == 0 {
+            0
+        } else if self.bits >= 8 {
+            value8 << (self.shift + self.bits - 8)
+        } else {
+            (value8 >> (8 - self.bits)) << self.shift
+        }
+    }
+}
+
 pub struct X11Presenter {
     conn: RustConnection,
     window: xproto::Window,
@@ -36,6 +63,10 @@ pub struct X11Presenter {
     size: (u32, u32),
     /// True when the window has a depth-32 visual and a compositor is running.
     alpha: bool,
+    native_argb: bool,
+    red: ChannelShift,
+    green: ChannelShift,
+    blue: ChannelShift,
     scratch: Vec<u8>,
     shape_rects: Vec<xproto::Rectangle>,
     shape_sig: u64,
@@ -53,6 +84,29 @@ impl X11Presenter {
             .reply()
             .map_err(|err| format!("X11 window query failed: {err}"))?
             .depth;
+        let visual_id = conn
+            .get_window_attributes(xid)
+            .ok()
+            .and_then(|c| c.reply().ok())
+            .map_or(0, |r| r.visual);
+        let (mut red_mask, mut green_mask, mut blue_mask) = (0x00FF_0000u32, 0x0000_FF00u32, 0x0000_00FFu32);
+        let screen = &conn.setup().roots[screen_num];
+        for d in &screen.allowed_depths {
+            for v in &d.visuals {
+                if v.visual_id == visual_id
+                    && (v.class == VisualClass::TRUE_COLOR || v.class == VisualClass::DIRECT_COLOR)
+                {
+                    red_mask = v.red_mask;
+                    green_mask = v.green_mask;
+                    blue_mask = v.blue_mask;
+                    break;
+                }
+            }
+        }
+        let native_argb = depth == 32
+            && red_mask == 0x00FF_0000
+            && green_mask == 0x0000_FF00
+            && blue_mask == 0x0000_00FF;
         let gc = conn.generate_id().map_err(|err| format!("X11 id error: {err}"))?;
         conn.create_gc(gc, xid, &CreateGCAux::new())
             .map_err(|err| format!("X11 GC creation failed: {err}"))?
@@ -85,6 +139,10 @@ impl X11Presenter {
             depth,
             size: (0, 0),
             alpha,
+            native_argb,
+            red: ChannelShift::from_mask(red_mask),
+            green: ChannelShift::from_mask(green_mask),
+            blue: ChannelShift::from_mask(blue_mask),
             scratch: Vec::new(),
             shape_rects: Vec::new(),
             shape_sig: 0,
@@ -136,8 +194,14 @@ impl X11Presenter {
                         .unwrap_or(TRANSPARENT_KEY_RGB);
                     let pixel: u32 = if px == TRANSPARENT_KEY_RGB {
                         0
-                    } else {
+                    } else if self.native_argb {
                         0xFF00_0000 | (px & 0x00FF_FFFF)
+                    } else {
+                        let r = (px >> 16) & 0xFF;
+                        let g = (px >> 8) & 0xFF;
+                        let b = px & 0xFF;
+                        let a = if self.depth == 32 { 0xFF00_0000 } else { 0 };
+                        a | self.red.pack(r) | self.green.pack(g) | self.blue.pack(b)
                     };
                     self.scratch.extend_from_slice(&pixel.to_ne_bytes());
                 }

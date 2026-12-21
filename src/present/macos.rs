@@ -18,8 +18,8 @@ use objc2::{msg_send, MainThreadMarker};
 use objc2_app_kit::{NSColor, NSView, NSWindow};
 use objc2_core_foundation::{CFRetained, CGPoint};
 use objc2_core_graphics::{
-    CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataProvider, CGImage, CGImageAlphaInfo,
-    CGImageByteOrderInfo, CGImageComponentInfo, CGImagePixelFormatInfo,
+    kCGColorSpaceSRGB, CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataProvider,
+    CGImage, CGImageAlphaInfo, CGImageByteOrderInfo, CGImageComponentInfo, CGImagePixelFormatInfo,
 };
 use objc2_quartz_core::{kCAGravityTopLeft, CALayer, CATransaction};
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -71,8 +71,11 @@ impl MacPresenter {
         layer.setContentsGravity(unsafe { kCAGravityTopLeft });
         root_layer.addSublayer(&layer);
 
-        let color_space = CGColorSpace::new_device_rgb()
-            .ok_or_else(|| "could not create device RGB colour space".to_string())?;
+        // Tag every image as sRGB so pet colors stay consistent across
+        // Display P3 Retina panels and external sRGB monitors.
+        let color_space = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }))
+            .or_else(CGColorSpace::new_device_rgb)
+            .ok_or_else(|| "could not create sRGB colour space".to_string())?;
 
         Ok(Self {
             layer,

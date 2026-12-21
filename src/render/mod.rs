@@ -1,21 +1,26 @@
 //! Software renderer: composes the simulated world onto a 32-bit pixel frame
-//! that the native overlay presents through `softbuffer`.
+//! that the native overlay presents.
 //!
-//! The renderer is completely headless: it owns a `Vec<u32>` frame in
-//! `0x00RRGGBB` order, filled with [`TRANSPARENT_KEY_RGB`] wherever nothing is
-//! drawn. The Win32 layered window turns that exact color into a hole, which
-//! is what makes every empty pixel click-through and keeps the overlay free of
-//! per-pixel alpha blending.
+//! Two pixel encodings are supported via [`PixelMode`]:
+//! * [`PixelMode::ColorKey`] (Windows `LWA_COLORKEY`): empty pixels hold
+//!   [`TRANSPARENT_KEY_RGB`] and opaque pixels hold `0x00RRGGBB`.
+//! * [`PixelMode::Alpha`] (Linux Wayland/X11 & macOS Core Graphics): empty
+//!   pixels are `0x0000_0000` (truly transparent — never a black box!) and
+//!   opaque pixels carry `0xFF00_0000` (premultiplied ARGB).
 
 pub mod canvas;
+pub mod font;
 pub mod patterns;
 pub mod sprites;
+pub mod ui;
 
+use crate::config::Config;
 use crate::math::{Rect, Rng, Vec2};
 use crate::render::canvas::Canvas;
 use crate::render::sprites::SmallSprite;
+use crate::render::ui::QuickMenu;
 use crate::sim::{Critter, CritterKind, Pet, SimEvent, SimEventKind, Toy, World};
-use crate::TRANSPARENT_KEY_RGB;
+use crate::PixelMode;
 
 /// Hard cap on live cosmetic particles; the oldest are recycled first.
 pub const MAX_PARTICLES: usize = 96;
@@ -80,32 +85,63 @@ impl Particle {
     }
 }
 
+/// Precomputed dithered contact shadow cells `(dx, row)` relative to the feet
+/// center (ellipse rx=9.5, ry=2.2 centred 2.4 px above the feet, 4 rows tall,
+/// solid core + mirror-symmetric checker fringe). Eliminates per-frame `sqrt()`.
+const SHADOW_CELLS: [(i32, i32); 44] = [
+    (-7, -4), (-5, -4), (-4, -4), (-3, -4), (-2, -4), (-1, -4), (0, -4), (1, -4), (2, -4), (3, -4), (4, -4), (6, -4),
+    (-8, -3), (-6, -3), (-5, -3), (-4, -3), (-3, -3), (-2, -3), (-1, -3), (0, -3), (1, -3), (2, -3), (3, -3), (4, -3), (5, -3), (7, -3),
+    (-9, -2), (-7, -2), (-5, -2), (-4, -2), (-3, -2), (-2, -2), (-1, -2), (0, -2), (1, -2), (2, -2), (3, -2), (4, -2), (6, -2), (8, -2),
+    (-4, -1), (-2, -1), (1, -1), (3, -1),
+];
+
 /// Owns the framebuffer and the cosmetic particle pool.
 pub struct Renderer {
     width: u32,
     height: u32,
+    mode: PixelMode,
     frame: Vec<u32>,
     particles: Vec<Particle>,
     rng: Rng,
     order: Vec<usize>,
+    /// Reusable event buffer drained from `World` with zero per-frame allocations.
+    event_scratch: Vec<SimEvent>,
+    /// Reusable previous-dirty buffer swapped each frame.
+    prev_dirty: Vec<Rect>,
     /// Bounding boxes of everything drawn into `frame` this frame. Pixels
-    /// outside them are guaranteed to hold the transparent key colour.
+    /// outside them are guaranteed to hold the transparent clear pixel.
     dirty: Vec<Rect>,
 }
 
 impl Renderer {
     pub fn new(width: u32, height: u32) -> Self {
+        Self::with_mode(width, height, PixelMode::platform_default())
+    }
+
+    pub fn with_mode(width: u32, height: u32, mode: PixelMode) -> Self {
         let width = width.max(1);
         let height = height.max(1);
+        let clear = mode.clear_pixel();
         Self {
             width,
             height,
-            frame: vec![TRANSPARENT_KEY_RGB; width as usize * height as usize],
-            particles: Vec::new(),
+            mode,
+            frame: vec![clear; width as usize * height as usize],
+            particles: Vec::with_capacity(MAX_PARTICLES),
             rng: Rng::new(0x5041_5753_0BAD_F00D),
-            order: Vec::new(),
-            dirty: Vec::new(),
+            order: Vec::with_capacity(24),
+            event_scratch: Vec::with_capacity(16),
+            prev_dirty: Vec::with_capacity(32),
+            dirty: Vec::with_capacity(32),
         }
+    }
+
+    pub fn mode(&self) -> PixelMode {
+        self.mode
+    }
+
+    pub fn clear_pixel(&self) -> u32 {
+        self.mode.clear_pixel()
     }
 
     pub fn width(&self) -> u32 {
@@ -116,7 +152,7 @@ impl Renderer {
         self.height
     }
 
-    /// The last composed frame (`width * height` pixels, `0x00RRGGBB`).
+    /// The last composed frame (`width * height` pixels).
     pub fn frame(&self) -> &[u32] {
         &self.frame
     }
@@ -129,8 +165,8 @@ impl Renderer {
         self.particles.clear();
     }
 
-    /// Bounding boxes of the pixels drawn by the most recent `render_world`
-    /// call (one per visible item). The native loop blits only these regions.
+    /// Bounding boxes of the pixels drawn by the most recent render call
+    /// (one per visible item). The native loop blits only these regions.
     pub fn dirty_rects(&self) -> &[Rect] {
         &self.dirty
     }
@@ -154,27 +190,40 @@ impl Renderer {
         if width == self.width && height == self.height {
             return;
         }
+        let clear = self.mode.clear_pixel();
         self.width = width;
         self.height = height;
-        self.frame
-            .resize(width as usize * height as usize, TRANSPARENT_KEY_RGB);
-        self.frame.fill(TRANSPARENT_KEY_RGB);
+        self.frame.resize(width as usize * height as usize, clear);
+        self.frame.fill(clear);
         self.dirty.clear();
+        self.prev_dirty.clear();
     }
 
     /// Advance cosmetic particles and compose the current world into `frame`.
-    ///
-    /// Drains the world's visual events (poofs, hearts, dust, crumbs, ...) and
-    /// converts them into particles. `dt` is the time since the previous call.
     pub fn render_world(&mut self, world: &mut World, dt: f32) {
+        self.render_world_with_ui(world, dt, None, None, None);
+    }
+
+    /// Compose the world plus optional floating quick menu and hover mood tooltip.
+    pub fn render_world_with_ui(
+        &mut self,
+        world: &mut World,
+        dt: f32,
+        menu: Option<&mut QuickMenu>,
+        config: Option<&Config>,
+        tooltip: Option<(&str, i32, i32)>,
+    ) {
         let dt = dt.clamp(0.0, 0.1);
         let scale = world.pet_scale.clamp(1, 3);
-        let events = world.drain_events();
+        let mut events = std::mem::take(&mut self.event_scratch);
+        world.drain_events_into(&mut events);
         for ev in &events {
             self.spawn_event(ev, scale);
         }
+        events.clear();
+        self.event_scratch = events;
         self.step_particles(dt);
-        self.compose(world);
+        self.compose(world, menu, config, tooltip);
     }
 
     fn step_particles(&mut self, dt: f32) {
@@ -203,18 +252,20 @@ impl Renderer {
 
     fn spawn_event(&mut self, ev: &SimEvent, scale: u8) {
         let s = scale.max(1) as f32;
-        let rng = &mut self.rng;
-        let mut spawned: Vec<Particle> = Vec::new();
         match &ev.kind {
             SimEventKind::Hearts { count } => {
                 for i in 0..(*count).min(6) {
-                    let jitter = Vec2::new(rng.range(-5.0, 5.0) * s, rng.range(-3.0, 3.0) * s);
-                    spawned.push(Particle {
+                    let jitter =
+                        Vec2::new(self.rng.range(-5.0, 5.0) * s, self.rng.range(-3.0, 3.0) * s);
+                    let vx = self.rng.range(-14.0, 14.0);
+                    let vy = self.rng.range(-44.0, -26.0);
+                    let life = self.rng.range(0.85, 1.25);
+                    self.push_particle(Particle {
                         kind: ParticleKind::Heart,
                         pos: ev.pos + jitter,
-                        vel: Vec2::new(rng.range(-14.0, 14.0), rng.range(-44.0, -26.0)),
+                        vel: Vec2::new(vx, vy),
                         age: 0.0,
-                        life: rng.range(0.85, 1.25),
+                        life,
                         gravity: -10.0,
                         variant: i,
                     });
@@ -222,27 +273,32 @@ impl Renderer {
             }
             SimEventKind::Poof => {
                 for i in 0..6 {
-                    let angle = i as f32 / 6.0 * std::f32::consts::TAU + rng.range(-0.3, 0.3);
-                    let speed = rng.range(26.0, 48.0) * (0.6 + 0.4 * s);
+                    let angle = i as f32 / 6.0 * std::f32::consts::TAU + self.rng.range(-0.3, 0.3);
+                    let speed = self.rng.range(26.0, 48.0) * (0.6 + 0.4 * s);
                     let dir = Vec2::new(angle.cos(), angle.sin() * 0.7);
-                    spawned.push(Particle {
+                    let life = self.rng.range(0.3, 0.5);
+                    self.push_particle(Particle {
                         kind: ParticleKind::Dust,
                         pos: ev.pos + dir * (6.0 * s),
                         vel: dir * speed,
                         age: 0.0,
-                        life: rng.range(0.3, 0.5),
+                        life,
                         gravity: -12.0,
                         variant: i as u8,
                     });
                 }
                 for _ in 0..2 {
-                    spawned.push(Particle {
+                    let ox = self.rng.range(-10.0, 10.0) * s;
+                    let oy = self.rng.range(-10.0, 6.0) * s;
+                    let vx = self.rng.range(-8.0, 8.0);
+                    let vy = self.rng.range(-24.0, -8.0);
+                    let life = self.rng.range(0.3, 0.5);
+                    self.push_particle(Particle {
                         kind: ParticleKind::Sparkle,
-                        pos: ev.pos
-                            + Vec2::new(rng.range(-10.0, 10.0) * s, rng.range(-10.0, 6.0) * s),
-                        vel: Vec2::new(rng.range(-8.0, 8.0), rng.range(-24.0, -8.0)),
+                        pos: ev.pos + Vec2::new(ox, oy),
+                        vel: Vec2::new(vx, vy),
                         age: 0.0,
-                        life: rng.range(0.3, 0.5),
+                        life,
                         gravity: 0.0,
                         variant: 0,
                     });
@@ -251,16 +307,17 @@ impl Renderer {
             SimEventKind::Dust { count } => {
                 for i in 0..(*count).min(5) {
                     let side = if i % 2 == 0 { -1.0 } else { 1.0 };
-                    spawned.push(Particle {
+                    let ox = side * self.rng.range(3.0, 9.0) * s;
+                    let oy = self.rng.range(-3.0, 0.0) * s;
+                    let vx = side * self.rng.range(8.0, 26.0);
+                    let vy = self.rng.range(-16.0, -4.0);
+                    let life = self.rng.range(0.28, 0.46);
+                    self.push_particle(Particle {
                         kind: ParticleKind::Dust,
-                        pos: ev.pos
-                            + Vec2::new(
-                                side * rng.range(3.0, 9.0) * s,
-                                rng.range(-3.0, 0.0) * s,
-                            ),
-                        vel: Vec2::new(side * rng.range(8.0, 26.0), rng.range(-16.0, -4.0)),
+                        pos: ev.pos + Vec2::new(ox, oy),
+                        vel: Vec2::new(vx, vy),
                         age: 0.0,
-                        life: rng.range(0.28, 0.46),
+                        life,
                         gravity: 14.0,
                         variant: i,
                     });
@@ -268,14 +325,16 @@ impl Renderer {
             }
             SimEventKind::Sparkle => {
                 for i in 0..3 {
-                    let angle = rng.range(0.0, std::f32::consts::TAU);
-                    let radius = rng.range(2.0, 9.0) * s * 0.6;
-                    spawned.push(Particle {
+                    let angle = self.rng.range(0.0, std::f32::consts::TAU);
+                    let radius = self.rng.range(2.0, 9.0) * s * 0.6;
+                    let vy = -self.rng.range(6.0, 18.0);
+                    let life = self.rng.range(0.32, 0.55);
+                    self.push_particle(Particle {
                         kind: ParticleKind::Sparkle,
                         pos: ev.pos + Vec2::new(angle.cos() * radius, angle.sin() * radius),
-                        vel: Vec2::new(angle.cos() * 6.0, -rng.range(6.0, 18.0)),
+                        vel: Vec2::new(angle.cos() * 6.0, vy),
                         age: 0.0,
-                        life: rng.range(0.32, 0.55),
+                        life,
                         gravity: 0.0,
                         variant: i as u8,
                     });
@@ -283,44 +342,58 @@ impl Renderer {
             }
             SimEventKind::Crumbs { count } => {
                 for _ in 0..(*count).min(6) {
-                    spawned.push(Particle {
+                    let ox = self.rng.range(-5.0, 5.0) * s;
+                    let oy = self.rng.range(-4.0, 2.0) * s;
+                    let vx = self.rng.range(-30.0, 30.0);
+                    let vy = self.rng.range(-64.0, -22.0);
+                    let life = self.rng.range(0.45, 0.8);
+                    self.push_particle(Particle {
                         kind: ParticleKind::Crumb,
-                        pos: ev.pos
-                            + Vec2::new(rng.range(-5.0, 5.0) * s, rng.range(-4.0, 2.0) * s),
-                        vel: Vec2::new(rng.range(-30.0, 30.0), rng.range(-64.0, -22.0)),
+                        pos: ev.pos + Vec2::new(ox, oy),
+                        vel: Vec2::new(vx, vy),
                         age: 0.0,
-                        life: rng.range(0.45, 0.8),
+                        life,
                         gravity: 340.0,
                         variant: 0,
                     });
                 }
             }
             SimEventKind::Zzz => {
-                spawned.push(Particle {
+                let vx = self.rng.range(4.0, 9.0);
+                let vy = self.rng.range(-16.0, -11.0);
+                let life = self.rng.range(1.2, 1.6);
+                self.push_particle(Particle {
                     kind: ParticleKind::Zzz,
                     pos: ev.pos,
-                    vel: Vec2::new(rng.range(4.0, 9.0), rng.range(-16.0, -11.0)),
+                    vel: Vec2::new(vx, vy),
                     age: 0.0,
-                    life: rng.range(1.2, 1.6),
+                    life,
                     gravity: 0.0,
                     variant: 0,
                 });
             }
         }
-        for particle in spawned {
-            self.push_particle(particle);
-        }
     }
 
-    fn compose(&mut self, world: &World) {
+    fn compose(
+        &mut self,
+        world: &World,
+        menu: Option<&mut QuickMenu>,
+        config: Option<&Config>,
+        tooltip: Option<(&str, i32, i32)>,
+    ) {
         let width = self.width;
         let height = self.height;
+        let mode = self.mode;
+        let clear = mode.clear_pixel();
         let expected = width as usize * height as usize;
         let mut frame = std::mem::take(&mut self.frame);
         let mut previous = std::mem::take(&mut self.dirty);
+        let mut dirty = std::mem::take(&mut self.prev_dirty);
+        dirty.clear();
         if frame.len() != expected {
-            frame.resize(expected, TRANSPARENT_KEY_RGB);
-            frame.fill(TRANSPARENT_KEY_RGB);
+            frame.resize(expected, clear);
+            frame.fill(clear);
             previous.clear();
         }
 
@@ -334,14 +407,13 @@ impl Renderer {
         let pets = &world.pets;
         order.sort_by(|&a, &b| pets[a].pos.y.total_cmp(&pets[b].pos.y));
 
-        let mut dirty: Vec<Rect> = Vec::with_capacity(previous.len() + 16);
         {
-            let mut canvas = Canvas::new(&mut frame, width, height);
+            let mut canvas = Canvas::with_mode(&mut frame, width, height, mode);
             // Only the boxes drawn last frame can hold stale pixels; clear
             // just those and leave the rest of the frame transparent.
             for prev in &previous {
                 if let Some(clipped) = prev.clamp_to_screen(width as i32, height as i32) {
-                    canvas.fill_rect(clipped, TRANSPARENT_KEY_RGB);
+                    canvas.fill_rect(clipped, clear);
                 }
             }
 
@@ -375,10 +447,19 @@ impl Renderer {
                     dirty.push(rect);
                 }
             }
+            if let Some((text, ax, ty)) = tooltip {
+                dirty.push(ui::draw_tooltip(&mut canvas, text, ax, ty));
+            }
+            if let (Some(menu), Some(cfg)) = (menu, config) {
+                if let Some(rect) = menu.draw(&mut canvas, cfg, world.laser_on) {
+                    dirty.push(rect);
+                }
+            }
         }
 
         self.order = order;
         self.frame = frame;
+        self.prev_dirty = previous;
         self.dirty = dirty;
     }
 }
@@ -472,34 +553,12 @@ fn draw_pet(canvas: &mut Canvas, pet: &Pet, scale: u8, time: f32) -> Option<Rect
     Some(dirty)
 }
 
-/// Dithered contact shadow under a pet, in logical pixels relative to the
-/// feet center: ellipse rx 9.5, ry 2.2 centred 2.4 px above the feet, four
-/// rows tall with a solid core and a mirror-symmetric checker fringe.
-/// Mirrors `shadow_cells()` in `.art/preview.py`.
+/// Dithered contact shadow under a pet, using the precomputed `SHADOW_CELLS`
+/// ellipse so rendering pays zero floating-point square roots per frame.
 fn draw_pet_shadow(canvas: &mut Canvas, cx: i32, feet: i32, s: i32) {
-    const RX: f32 = 9.5;
-    const RY: f32 = 2.2;
-    for row in -4..0 {
-        let cy = row as f32 + 0.5;
-        let dy = cy + 2.4;
-        let r2 = (dy / RY) * (dy / RY);
-        if r2 >= 1.0 {
-            continue;
-        }
-        let half = RX * (1.0 - r2).sqrt();
-        let x0 = (-half) as i32 - 1;
-        let x1 = half as i32 + 1;
-        for dx in x0..=x1 {
-            let cxf = dx as f32 + 0.5;
-            let d2 = r2 + (cxf / RX) * (cxf / RX);
-            if d2 > 1.0 {
-                continue;
-            }
-            let ring = cxf.abs() as i32;
-            if d2 <= 0.45 || (ring + row) % 2 == 0 {
-                canvas.fill_rect(Rect::new(cx + dx * s, feet + row * s, s, s), SHADOW_RGB);
-            }
-        }
+    let color = canvas.encode(SHADOW_RGB);
+    for &(dx, row) in &SHADOW_CELLS {
+        canvas.fill_rect(Rect::new(cx + dx * s, feet + row * s, s, s), color);
     }
 }
 
@@ -532,7 +591,7 @@ fn draw_critter(canvas: &mut Canvas, critter: &Critter, scale: u8, time: f32) ->
         let cx = critter.pos.x.round() as i32;
         let cy = critter.pos.y.round() as i32;
         let r = 2 * s;
-        let glow = 0x005a_6b2e;
+        let glow = canvas.encode(0x005a_6b2e);
         for (dx, dy) in [(-r, 0), (r, 0), (0, -r), (0, r)] {
             canvas.put_pixel(cx + dx, cy + dy, glow);
         }
@@ -553,9 +612,9 @@ fn draw_laser(canvas: &mut Canvas, world: &World, scale: u8) -> Option<Rect> {
     let cy = world.cursor.pos.y;
     let r = (2.6 + pulse * 0.9) * (0.55 + 0.45 * s);
     let outer = r + 0.8 * s;
-    canvas.fill_circle(cx, cy, outer, 0x00b0_1c1c);
-    canvas.fill_circle(cx, cy, r, 0x00ff_3830);
-    canvas.fill_circle(cx, cy, r * 0.45, 0x00ff_d8c8);
+    canvas.fill_circle(cx, cy, outer, canvas.encode(0x00b0_1c1c));
+    canvas.fill_circle(cx, cy, r, canvas.encode(0x00ff_3830));
+    canvas.fill_circle(cx, cy, r * 0.45, canvas.encode(0x00ff_d8c8));
     let box_r = outer.ceil() as i32 + 1;
     let x = cx.round() as i32 - box_r;
     let y = cy.round() as i32 - box_r;
@@ -581,6 +640,7 @@ fn draw_particle(canvas: &mut Canvas, particle: &Particle, scale: u8) -> Option<
 mod tests {
     use super::*;
     use crate::sim::{Emote, Personality, PetState, Species, FIXED_DT};
+    use crate::TRANSPARENT_KEY_RGB;
 
     const W: u32 = 320;
     const H: u32 = 240;
@@ -589,7 +649,7 @@ mod tests {
         let mut world = World::new(W as f32, H as f32, 220.0, 1, false, false, 7);
         let personality = Personality::random(Species::Cat, &mut world.rng);
         world.pets.push(Pet::new(1, Species::Cat, breed, pos, facing, personality));
-        let renderer = Renderer::new(W, H);
+        let renderer = Renderer::with_mode(W, H, PixelMode::ColorKey);
         (world, renderer)
     }
 
@@ -604,11 +664,40 @@ mod tests {
     #[test]
     fn empty_world_renders_fully_transparent() {
         let mut world = World::new(W as f32, H as f32, 220.0, 1, false, false, 1);
-        let mut renderer = Renderer::new(W, H);
+        let mut renderer = Renderer::with_mode(W, H, PixelMode::ColorKey);
         renderer.render_world(&mut world, 1.0 / 30.0);
         assert_eq!(renderer.frame().len(), (W * H) as usize);
         assert!(renderer.frame().iter().all(|&p| p == TRANSPARENT_KEY_RGB));
         assert!(renderer.particles().is_empty());
+    }
+
+    #[test]
+    fn alpha_mode_clears_to_zero_and_marks_pet_pixels_opaque() {
+        let mut world = World::new(W as f32, H as f32, 220.0, 1, false, false, 7);
+        let personality = Personality::random(Species::Cat, &mut world.rng);
+        world.pets.push(Pet::new(
+            1,
+            Species::Cat,
+            0,
+            Vec2::new(160.0, 220.0),
+            1,
+            personality,
+        ));
+        let mut renderer = Renderer::with_mode(W, H, PixelMode::Alpha);
+        renderer.render_world(&mut world, 0.0);
+        assert_eq!(renderer.frame()[0], 0x0000_0000, "background must be fully transparent zero");
+        let opaque = renderer
+            .frame()
+            .iter()
+            .filter(|&&p| (p >> 24) == 0xFF)
+            .count();
+        assert!(opaque > 80, "expected opaque cat pixels in Alpha mode, got {opaque}");
+        let invalid = renderer
+            .frame()
+            .iter()
+            .filter(|&&p| (p >> 24) == 0 && (p & 0x00FF_FFFF) != 0)
+            .count();
+        assert_eq!(invalid, 0, "no pixel may have alpha=0 with non-zero RGB (black halo bug)");
     }
 
     #[test]
@@ -688,7 +777,7 @@ mod tests {
         world.cursor.valid = true;
         world.cursor.inside = true;
         world.cursor.pos = Vec2::new(100.0, 100.0);
-        let mut renderer = Renderer::new(W, H);
+        let mut renderer = Renderer::with_mode(W, H, PixelMode::ColorKey);
         renderer.render_world(&mut world, 0.0);
         let idx = 100usize * W as usize + 100usize;
         assert_ne!(renderer.frame()[idx], TRANSPARENT_KEY_RGB);
@@ -703,7 +792,7 @@ mod tests {
     fn simulation_events_spawn_particles_that_expire_and_stay_capped() {
         let mut world = World::new(W as f32, H as f32, 220.0, 1, false, false, 3);
         world.sync_population(2, 1); // newcomers arrive with poofs
-        let mut renderer = Renderer::new(W, H);
+        let mut renderer = Renderer::with_mode(W, H, PixelMode::ColorKey);
         renderer.render_world(&mut world, 1.0 / 30.0);
         assert!(!renderer.particles().is_empty(), "poof events should spawn dust");
 
@@ -748,7 +837,7 @@ mod tests {
     #[test]
     fn dirty_rects_track_drawn_area_and_clear_when_empty() {
         let mut world = World::new(W as f32, H as f32, 220.0, 1, false, false, 1);
-        let mut renderer = Renderer::new(W, H);
+        let mut renderer = Renderer::with_mode(W, H, PixelMode::ColorKey);
         renderer.render_world(&mut world, 0.0);
         assert!(renderer.dirty_rects().is_empty(), "empty world has no dirty area");
         assert_eq!(renderer.dirty_bounds(), None);
@@ -818,7 +907,7 @@ mod tests {
         let mut world = World::new(W as f32, H as f32, 220.0, 1, false, false, 3);
         let personality = Personality::random(Species::Dog, &mut world.rng);
         world.pets.push(Pet::new(1, Species::Dog, 0, Vec2::new(160.0, 220.0), 1, personality));
-        let mut renderer = Renderer::new(W, H);
+        let mut renderer = Renderer::with_mode(W, H, PixelMode::ColorKey);
         renderer.render_world(&mut world, 0.0);
         assert_eq!(renderer.frame()[219usize * W as usize + 156usize], SHADOW_RGB);
     }

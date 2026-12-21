@@ -1,15 +1,10 @@
 //! PawsOnScreen entry point.
 //!
-//! Wires the OS-agnostic simulation/renderer to the native overlay:
-//! * a borderless, always-on-top, transparent window covering the primary
-//!   monitor that never steals focus (Windows layered window, X11 ARGB/XShape
-//!   window, or macOS non-opaque layer-backed window);
-//! * a fixed-timestep simulation (60 Hz) rendered at 30 FPS, dropping to
-//!   10 FPS when everyone is asleep and 0 FPS while hidden or when a
-//!   fullscreen app is in the foreground;
-//! * click-through toggling: the window only captures the pointer while the
-//!   cursor hovers a pet/toy or a drag is in progress;
-//! * system tray menu, global hotkeys and persistent config.
+//! Wires the OS-agnostic simulation, renderer, floating Quick Menu and hover
+//! mood tooltips to the native transparent overlay on:
+//! * **Windows 11** — `WS_EX_LAYERED` + `LWA_COLORKEY` (`softbuffer` damage blits);
+//! * **Linux** — X11 ARGB/XShape overlay or pure Wayland `wl_shm::Format::Argb8888`;
+//! * **macOS** — AppKit `NSWindow` + `CALayer` + sRGB premultiplied ARGB `CGImage`.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -18,19 +13,16 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use winit::application::ApplicationHandler;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
-use winit::event::WindowEvent;
+use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
-use winit::window::{Window, WindowId, WindowLevel};
-
-#[cfg(not(windows))]
-use winit::event::ElementState;
-#[cfg(not(windows))]
 use winit::keyboard::{Key, NamedKey};
+use winit::window::{Window, WindowId, WindowLevel};
 
 use paws_on_screen::config::{self, Config};
 use paws_on_screen::math::{Rect, Vec2};
 use paws_on_screen::platform::{overlay_for, Overlay, ScreenMetrics, SingleInstanceGuard};
 use paws_on_screen::present::Presenter;
+use paws_on_screen::render::ui::{MenuClick, QuickMenu};
 use paws_on_screen::render::{merge_damage, Renderer};
 use paws_on_screen::sim::{CursorInput, Perch, World, FIXED_DT};
 use paws_on_screen::tray::{Tray, TrayAction, TrayEvent};
@@ -51,36 +43,38 @@ const FULLSCREEN_POLL: Duration = Duration::from_millis(400);
 const MAX_STEPS_PER_FRAME: u32 = 8;
 /// Longest frame delta fed into the simulation (avoids spiral-of-death after a stall).
 const MAX_FRAME_DT: f32 = 0.1;
+/// Hover duration before displaying the breed + mood pill above a pet.
+const TOOLTIP_HOVER_DELAY: f32 = 0.45;
+/// Maximum interval between two left clicks to count as a double-click.
+const DOUBLE_CLICK_WINDOW: Duration = Duration::from_millis(360);
 
-/// Events delivered to the winit loop from the tray/hotkey layer.
 #[derive(Debug)]
 enum UserEvent {
     Tray(TrayEvent),
 }
 
-/// A running overlay: window + native handle + simulation + renderer.
 struct Running {
-    /// Kept alive for the lifetime of the overlay.
-    _window: Arc<Window>,
+    window: Arc<Window>,
     overlay: Overlay,
     presenter: Presenter,
     renderer: Renderer,
     world: World,
+    quick_menu: QuickMenu,
     accumulator: f32,
     last_tick: Instant,
     next_frame: Instant,
     last_perch_poll: Instant,
     last_metrics_poll: Instant,
     last_hour_poll: Instant,
-    /// Whether the overlay window is currently shown.
     applied_visible: bool,
-    /// True while a fullscreen foreground window has paused and hidden the pets.
     fullscreen_pause: bool,
-    /// Mirrors `WS_EX_TRANSPARENT`; `true` means empty pixels pass clicks through.
     click_through: bool,
-    /// Dirty rects of the frame currently on screen (needed to erase them next time).
+    prev_left_down: bool,
+    prev_right_down: bool,
+    last_left_click: Option<(Instant, Vec2)>,
+    hover_pet_id: Option<u32>,
+    hover_time: f32,
     last_dirty: Vec<Rect>,
-    /// Reusable scratch list for the merged damage region of a frame.
     damage_scratch: Vec<Rect>,
 }
 
@@ -100,9 +94,6 @@ impl Running {
         self.update_visibility(config_visible);
     }
 
-    /// Reconcile the native window visibility with the user's preference and
-    /// the fullscreen pause state. Entering the hidden state pauses everything
-    /// (0 FPS); leaving it resets the clock so the first frame is immediate.
     fn update_visibility(&mut self, config_visible: bool) {
         let effective = config_visible && !self.fullscreen_pause;
         if effective == self.applied_visible {
@@ -112,7 +103,6 @@ impl Running {
             self.world.reset_cursor();
             self.overlay.ensure_topmost();
             self.overlay.set_visible(true);
-            // Repaint the whole surface the first time it becomes visible again.
             self.last_dirty.clear();
             self.last_dirty.push(self.full_screen_rect());
             self.last_tick = Instant::now();
@@ -121,6 +111,7 @@ impl Running {
         } else {
             self.world.cancel_drag();
             self.world.reset_cursor();
+            self.quick_menu.close();
             self.renderer.clear_particles();
             self.set_click_through(true);
             self.overlay.set_visible(false);
@@ -128,7 +119,6 @@ impl Running {
         self.applied_visible = effective;
     }
 
-    /// Adopt new screen metrics after a resolution, DPI or taskbar change.
     fn apply_metrics(&mut self, metrics: ScreenMetrics) {
         let w = metrics.width.max(1) as u32;
         let h = metrics.height.max(1) as u32;
@@ -141,6 +131,11 @@ impl Running {
         self.renderer.resize(w, h);
         self.world
             .resize(metrics.width as f32, metrics.height as f32, metrics.floor_y as f32);
+        self.window
+            .set_outer_position(PhysicalPosition::new(metrics.origin_x, metrics.origin_y));
+        let _ = self
+            .window
+            .request_inner_size(PhysicalSize::new(w, h));
         self.last_dirty.clear();
         self.last_dirty.push(self.full_screen_rect());
         self.world.set_perches(Vec::new());
@@ -150,7 +145,6 @@ impl Running {
         self.next_frame = Instant::now();
     }
 
-    /// Re-enumerate top-level windows and hand their title bars to the simulation.
     fn refresh_perches(&mut self) {
         let m = self.overlay.metrics();
         let perches: Vec<Perch> = self
@@ -184,20 +178,37 @@ impl Running {
         )
     }
 
-    /// Hand the changed regions to the platform presenter.
-    ///
-    /// Only the small boxes around moving sprites (merged where they touch)
-    /// are blitted, so an overlay covering the whole desktop stays cheap
-    /// even with several pets roaming independently. A resize forces one
-    /// full-frame present.
-    fn present(&mut self, damage: &[Rect]) {
-        let w = self.renderer.width();
-        let h = self.renderer.height();
-        if w == 0 || h == 0 {
-            return;
+    fn update_hover_tooltip(
+        &mut self,
+        pos: Vec2,
+        inside: bool,
+        dt: f32,
+    ) -> Option<(String, i32, i32)> {
+        if !inside || self.quick_menu.open || self.world.laser_on {
+            self.hover_pet_id = None;
+            self.hover_time = 0.0;
+            return None;
         }
-        self.presenter
-            .present(self.renderer.frame(), w, h, damage);
+        let Some(idx) = self.world.pet_at(pos) else {
+            self.hover_pet_id = None;
+            self.hover_time = 0.0;
+            return None;
+        };
+        let pet = &self.world.pets[idx];
+        if self.hover_pet_id == Some(pet.id) {
+            self.hover_time += dt;
+        } else {
+            self.hover_pet_id = Some(pet.id);
+            self.hover_time = 0.0;
+        }
+        if self.hover_time < TOOLTIP_HOVER_DELAY && !pet.is_dragged() {
+            return None;
+        }
+        let breed = pet.species.breed_name(pet.breed);
+        let mood = World::pet_mood_label(pet);
+        let s = self.world.scale_f();
+        let top_y = (pet.pos.y - pet.sprite_size() * s).round() as i32;
+        Some((format!("{breed} \u{00B7} {mood}"), pet.pos.x.round() as i32, top_y))
     }
 }
 
@@ -242,8 +253,8 @@ impl App {
                 self.save_config();
                 if let Some(run) = self.running.as_mut() {
                     if self.config.visible {
-                        // Do not pop up over a fullscreen game: stay paused until it ends.
-                        run.fullscreen_pause = run.overlay.foreground_is_fullscreen();
+                        run.fullscreen_pause = self.config.auto_pause_fullscreen
+                            && run.overlay.foreground_is_fullscreen();
                     }
                     run.update_visibility(self.config.visible);
                     run.next_frame = Instant::now();
@@ -254,6 +265,46 @@ impl App {
                 self.save_config();
                 if let Some(run) = self.running.as_mut() {
                     run.world.set_focus_mode(self.config.focus_mode);
+                    run.next_frame = Instant::now();
+                }
+            }
+            TrayAction::ToggleTooltips => {
+                self.config.show_mood_tooltips = !self.config.show_mood_tooltips;
+                self.save_config();
+                if let Some(run) = self.running.as_mut() {
+                    run.next_frame = Instant::now();
+                }
+            }
+            TrayAction::ToggleAutoPause => {
+                self.config.auto_pause_fullscreen = !self.config.auto_pause_fullscreen;
+                self.save_config();
+                if let Some(run) = self.running.as_mut() {
+                    if !self.config.auto_pause_fullscreen {
+                        run.set_fullscreen_pause(false, self.config.visible);
+                    }
+                    run.next_frame = Instant::now();
+                }
+            }
+            TrayAction::ToggleMenu => {
+                if let Some(run) = self.running.as_mut() {
+                    if !self.config.visible {
+                        self.config.visible = true;
+                        run.update_visibility(true);
+                    }
+                    if run.quick_menu.open {
+                        run.quick_menu.close();
+                    } else {
+                        let anchor = menu_anchor(run);
+                        let m = run.overlay.metrics();
+                        run.quick_menu.open_at(anchor, m.width, m.height, m.floor_y);
+                    }
+                    run.next_frame = Instant::now();
+                }
+            }
+            TrayAction::CallPets => {
+                if let Some(run) = self.running.as_mut() {
+                    let at = toss_point(run);
+                    run.world.call_pets_to(at);
                     run.next_frame = Instant::now();
                 }
             }
@@ -290,7 +341,9 @@ impl App {
                     run.next_frame = Instant::now();
                 }
             }
-            TrayAction::TossYarn | TrayAction::TossTennis | TrayAction::TossBall
+            TrayAction::TossYarn
+            | TrayAction::TossTennis
+            | TrayAction::TossBall
             | TrayAction::DropTreats => {
                 if let Some(run) = self.running.as_mut() {
                     let at = toss_point(run);
@@ -308,7 +361,6 @@ impl App {
         self.sync_tray();
     }
 
-    /// Drive one event-loop iteration: pace frames, step the simulation, render.
     fn tick(&mut self, event_loop: &ActiveEventLoop) {
         let Some(run) = self.running.as_mut() else {
             event_loop.set_control_flow(ControlFlow::Wait);
@@ -316,11 +368,9 @@ impl App {
         };
         let now = Instant::now();
 
-        // Hidden or paused: no simulation, no rendering (0 FPS). Only a
-        // fullscreen pause needs a slow timer to notice when it ends.
         if !run.applied_visible {
             run.last_tick = now;
-            if run.fullscreen_pause && self.config.visible {
+            if run.fullscreen_pause && self.config.visible && self.config.auto_pause_fullscreen {
                 if run.overlay.foreground_is_fullscreen() {
                     event_loop.set_control_flow(ControlFlow::WaitUntil(now + FULLSCREEN_POLL));
                 } else {
@@ -339,8 +389,7 @@ impl App {
             return;
         }
 
-        // Fullscreen foreground app: hide and pause until it goes away.
-        if run.overlay.foreground_is_fullscreen() {
+        if self.config.auto_pause_fullscreen && run.overlay.foreground_is_fullscreen() {
             run.set_fullscreen_pause(true, self.config.visible);
             event_loop.set_control_flow(ControlFlow::WaitUntil(now + FULLSCREEN_POLL));
             return;
@@ -362,14 +411,59 @@ impl App {
             run.world.evening = !(5..18).contains(&hour);
         }
 
-        // ---- fixed-timestep simulation -----------------------------------
+        // ---- pointer, quick menu, double-click & drag --------------------
         let dt = (now - run.last_tick).as_secs_f32().clamp(0.0, MAX_FRAME_DT);
         run.last_tick = now;
 
         let sample = run.overlay.cursor();
+        let cursor_pos = Vec2::new(sample.local_x as f32, sample.local_y as f32);
+        let left_press = sample.inside && sample.left_down && !run.prev_left_down;
+        let right_press = sample.inside && sample.right_down && !run.prev_right_down;
+        run.prev_left_down = sample.left_down;
+        run.prev_right_down = sample.right_down;
+
+        let mut pending_action: Option<TrayAction> = None;
+        let mut feed_left_down = sample.left_down;
+
+        if run.quick_menu.open {
+            run.quick_menu.update_hover(cursor_pos);
+            feed_left_down = false;
+            if left_press {
+                match run.quick_menu.handle_click(cursor_pos) {
+                    MenuClick::Action(action) => pending_action = Some(action),
+                    MenuClick::Close | MenuClick::None => {}
+                }
+            } else if right_press {
+                run.quick_menu.close();
+            }
+        } else if right_press && run.world.pet_at(cursor_pos).is_some() {
+            let m = run.overlay.metrics();
+            run.quick_menu.open_at(cursor_pos, m.width, m.height, m.floor_y);
+            feed_left_down = false;
+        } else if left_press && !run.world.laser_on {
+            if let Some((prev_t, prev_pos)) = run.last_left_click {
+                if now.duration_since(prev_t) <= DOUBLE_CLICK_WINDOW
+                    && prev_pos.distance(cursor_pos) <= 18.0
+                    && run.world.double_click_pet(cursor_pos)
+                {
+                    feed_left_down = false;
+                    run.last_left_click = None;
+                } else {
+                    run.last_left_click = Some((now, cursor_pos));
+                }
+            } else {
+                run.last_left_click = Some((now, cursor_pos));
+            }
+        }
+
+        if let Some(action) = pending_action {
+            self.handle_action(event_loop, action);
+            return;
+        }
+
         let input = CursorInput {
-            pos: Vec2::new(sample.local_x as f32, sample.local_y as f32),
-            left_down: sample.left_down,
+            pos: cursor_pos,
+            left_down: feed_left_down,
             inside: sample.inside,
         };
         run.accumulator += dt;
@@ -380,30 +474,50 @@ impl App {
             steps += 1;
         }
         if steps == MAX_STEPS_PER_FRAME {
-            // Drop leftover time rather than spiral after a long stall.
             run.accumulator = 0.0;
         }
 
-        // Capture the pointer only over a pet/toy or during a drag; empty
-        // pixels always stay click-through.
-        let want_capture = run.world.wants_pointer_capture(input.pos);
+        let want_capture = run.quick_menu.open || run.world.wants_pointer_capture(cursor_pos);
         run.set_click_through(!want_capture);
 
         // ---- render + present --------------------------------------------
-        run.renderer.render_world(&mut run.world, dt);
-        // Blit the boxes drawn last frame (to erase them) plus the ones drawn now.
+        let tooltip = if self.config.show_mood_tooltips {
+            run.update_hover_tooltip(cursor_pos, sample.inside, dt)
+        } else {
+            run.hover_pet_id = None;
+            run.hover_time = 0.0;
+            None
+        };
+        let tooltip_ref = tooltip.as_ref().map(|(s, x, y)| (s.as_str(), *x, *y));
+        run.renderer.render_world_with_ui(
+            &mut run.world,
+            dt,
+            Some(&mut run.quick_menu),
+            Some(&self.config),
+            tooltip_ref,
+        );
+
         let mut damage = std::mem::take(&mut run.damage_scratch);
         damage.clear();
         damage.extend_from_slice(&run.last_dirty);
         damage.extend_from_slice(run.renderer.dirty_rects());
         merge_damage(&mut damage);
-        run.present(&damage);
+        if !damage.is_empty() {
+            run.presenter.present(
+                run.renderer.frame(),
+                run.renderer.width(),
+                run.renderer.height(),
+                &damage,
+            );
+        }
         run.last_dirty.clear();
         run.last_dirty.extend_from_slice(run.renderer.dirty_rects());
         run.damage_scratch = damage;
 
-        // ---- next frame --------------------------------------------------
-        let interval = if run.world.is_quiet() {
+        let interval = if !run.quick_menu.open
+            && run.world.is_quiet()
+            && run.renderer.particles().is_empty()
+        {
             FRAME_QUIET
         } else {
             FRAME_ACTIVE
@@ -426,8 +540,7 @@ impl App {
             .with_window_level(WindowLevel::AlwaysOnTop)
             .with_visible(true)
             .with_active(false)
-            .with_inner_size(monitor_size)
-            .with_position(PhysicalPosition::new(0i32, 0i32));
+            .with_inner_size(monitor_size);
         #[cfg(windows)]
         let attrs = {
             use winit::platform::windows::WindowAttributesExtWindows;
@@ -436,19 +549,9 @@ impl App {
         #[cfg(target_os = "linux")]
         let attrs = {
             use winit::platform::x11::{WindowAttributesExtX11, WindowType};
-            // A Utility window: no taskbar entry, no focus stealing, no
-            // decorations; always-on-top comes from WindowLevel::AlwaysOnTop.
             attrs
-                .with_name("paws-on-screen", "paws-on-screen")
                 .with_x11_window_type(vec![WindowType::Utility])
-        };
-        #[cfg(target_os = "macos")]
-        let attrs = {
-            use winit::platform::macos::WindowAttributesExtMacOS;
-            attrs
-                .with_has_shadow(false)
-                .with_accepts_first_mouse(false)
-                .with_movable_by_window_background(false)
+                .with_override_redirect(false)
         };
 
         let window = match event_loop.create_window(attrs) {
@@ -463,21 +566,27 @@ impl App {
         let mut overlay = match overlay_for(&window) {
             Ok(overlay) => overlay,
             Err(err) => {
-                eprintln!("PawsOnScreen: could not initialise the desktop overlay: {err}");
+                eprintln!("PawsOnScreen: could not initialize overlay: {err}");
                 event_loop.exit();
                 return;
             }
         };
-        let metrics = overlay.metrics();
 
         let presenter = match Presenter::new(window.clone()) {
             Ok(presenter) => presenter,
             Err(err) => {
-                eprintln!("PawsOnScreen: could not create the drawing surface: {err}");
+                eprintln!("PawsOnScreen: could not create the overlay presenter: {err}");
                 event_loop.exit();
                 return;
             }
         };
+
+        let metrics = overlay.metrics();
+        window.set_outer_position(PhysicalPosition::new(metrics.origin_x, metrics.origin_y));
+        let _ = window.request_inner_size(PhysicalSize::new(
+            metrics.width.max(1) as u32,
+            metrics.height.max(1) as u32,
+        ));
 
         let hour = Overlay::local_hour();
         let evening = !(5..18).contains(&hour);
@@ -499,12 +608,13 @@ impl App {
         let renderer = Renderer::new(metrics.width.max(1) as u32, metrics.height.max(1) as u32);
 
         let want_visible = self.config.visible;
-        let fullscreen_pause = want_visible && overlay.foreground_is_fullscreen();
+        let fullscreen_pause = want_visible
+            && self.config.auto_pause_fullscreen
+            && overlay.foreground_is_fullscreen();
         if !want_visible || fullscreen_pause {
             overlay.set_visible(false);
         }
 
-        // The tray must be created on this thread once the event loop is running.
         if self.tray.is_none() {
             let proxy = Arc::new(Mutex::new(self.proxy.clone()));
             let notify = move |event: TrayEvent| {
@@ -517,11 +627,12 @@ impl App {
 
         let now = Instant::now();
         self.running = Some(Running {
-            _window: window,
+            window,
             overlay,
             presenter,
             renderer,
             world,
+            quick_menu: QuickMenu::new(),
             accumulator: 0.0,
             last_tick: now,
             next_frame: now,
@@ -531,20 +642,23 @@ impl App {
             applied_visible: want_visible && !fullscreen_pause,
             fullscreen_pause,
             click_through: true,
+            prev_left_down: false,
+            prev_right_down: false,
+            last_left_click: None,
+            hover_pet_id: None,
+            hover_time: 0.0,
             last_dirty: vec![Rect::new(
                 0,
                 0,
                 metrics.width.max(1),
                 metrics.height.max(1),
             )],
-            damage_scratch: Vec::new(),
+            damage_scratch: Vec::with_capacity(32),
         });
         self.sync_tray();
     }
 }
 
-/// Where a tossed toy or treat should appear: at the cursor when it is over the
-/// primary monitor, otherwise near the middle of the floor.
 fn toss_point(run: &Running) -> Vec2 {
     let sample = run.overlay.cursor();
     if sample.inside {
@@ -557,6 +671,17 @@ fn toss_point(run: &Running) -> Vec2 {
     }
 }
 
+fn menu_anchor(run: &Running) -> Vec2 {
+    let sample = run.overlay.cursor();
+    if sample.inside {
+        Vec2::new(sample.local_x as f32, sample.local_y as f32)
+    } else if let Some(pet) = run.world.pets.first() {
+        pet.pos
+    } else {
+        Vec2::new(run.world.width * 0.5, run.world.floor_y - 40.0)
+    }
+}
+
 impl ApplicationHandler<UserEvent> for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.running.is_none() {
@@ -566,7 +691,8 @@ impl ApplicationHandler<UserEvent> for App {
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
         match event {
-            UserEvent::Tray(TrayEvent::Menu(action)) | UserEvent::Tray(TrayEvent::Hotkey(action)) => {
+            UserEvent::Tray(TrayEvent::Menu(action))
+            | UserEvent::Tray(TrayEvent::Hotkey(action)) => {
                 self.handle_action(event_loop, action);
             }
         }
@@ -575,16 +701,23 @@ impl ApplicationHandler<UserEvent> for App {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => self.shutdown(event_loop),
-            #[cfg(not(windows))]
             WindowEvent::KeyboardInput { event, .. }
                 if event.state == ElementState::Pressed
                     && matches!(event.logical_key, Key::Named(NamedKey::Escape)) =>
             {
-                self.shutdown(event_loop)
+                if let Some(run) = self.running.as_mut() {
+                    if run.quick_menu.open {
+                        run.quick_menu.close();
+                        run.next_frame = Instant::now();
+                        #[cfg(not(windows))]
+                        return;
+                    }
+                }
+                #[cfg(not(windows))]
+                self.shutdown(event_loop);
             }
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                 if let Some(run) = self.running.as_mut() {
-                    // The overlay pins the window to the primary monitor; re-read its metrics.
                     let metrics = run.overlay.refresh_metrics();
                     run.apply_metrics(metrics);
                 }
@@ -610,47 +743,7 @@ fn main() {
         return;
     };
 
-    #[cfg(target_os = "linux")]
-    let event_loop = {
-        use winit::platform::x11::EventLoopBuilderExtX11;
-        let build = |force_x11: bool| {
-            let mut builder = EventLoop::<UserEvent>::with_user_event();
-            if force_x11 {
-                builder.with_x11();
-            }
-            builder.build()
-        };
-        // Prefer X11 (also inside a Wayland session through XWayland): the X11
-        // backend provides a 32-bit ARGB window, XShape click-through, EWMH
-        // perches and X11 global hotkeys. Pure Wayland keeps the Wayland
-        // backend, which draws through an opaque software surface instead.
-        let force_x11 = std::env::var_os("DISPLAY").is_some();
-        match build(force_x11) {
-            Ok(event_loop) => Ok(event_loop),
-            Err(err) if force_x11 => {
-                eprintln!(
-                    "PawsOnScreen: X11 backend unavailable ({err}); falling back to the default backend"
-                );
-                build(false)
-            }
-            Err(err) => Err(err),
-        }
-    };
-    #[cfg(target_os = "macos")]
-    let event_loop = {
-        use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
-        // Menu-bar accessory app: no Dock icon, no menu bar, and launching does
-        // not steal activation from the app the user is working in.
-        let mut builder = EventLoop::<UserEvent>::with_user_event();
-        builder
-            .with_activation_policy(ActivationPolicy::Accessory)
-            .with_default_menu(false)
-            .with_activate_ignoring_other_apps(false);
-        builder.build()
-    };
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    let event_loop = EventLoop::<UserEvent>::with_user_event().build();
-    let event_loop = match event_loop {
+    let event_loop = match EventLoop::<UserEvent>::with_user_event().build() {
         Ok(event_loop) => event_loop,
         Err(err) => {
             eprintln!("PawsOnScreen: failed to start the event loop: {err}");
