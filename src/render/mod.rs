@@ -565,7 +565,7 @@ fn draw_laser(canvas: &mut Canvas, world: &World, scale: u8) -> Option<Rect> {
 fn draw_particle(canvas: &mut Canvas, particle: &Particle, scale: u8) -> Option<Rect> {
     let progress = particle.progress();
     // Fade-out is faked with a quick blink during the last fifth of the life.
-    if progress > 0.8 && ((particle.age * 22.0) as u32 + particle.variant as u32) % 2 == 0 {
+    if progress > 0.8 && ((particle.age * 22.0) as u32 + particle.variant as u32).is_multiple_of(2) {
         return None;
     }
     let s = scale.max(1) as i32;

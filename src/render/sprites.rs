@@ -344,7 +344,7 @@ fn cat_frame(pet: &Pet) -> usize {
     }
     match pet.state {
         PetState::Idle => {
-            if ((pet.state_time * 1.1) as usize) % 2 == 0 {
+            if ((pet.state_time * 1.1) as usize).is_multiple_of(2) {
                 CAT_IDLE_A
             } else {
                 CAT_IDLE_B
@@ -357,42 +357,42 @@ fn cat_frame(pet: &Pet) -> usize {
         PetState::Pounce => CAT_POUNCE,
         PetState::PlayBow => CAT_PLAY,
         PetState::Sit => {
-            if ((pet.state_time * 0.9) as usize) % 2 == 0 {
+            if ((pet.state_time * 0.9) as usize).is_multiple_of(2) {
                 CAT_SIT_A
             } else {
                 CAT_SIT_B
             }
         }
         PetState::Sleep => {
-            if ((pet.state_time * 0.8) as usize) % 2 == 0 {
+            if ((pet.state_time * 0.8) as usize).is_multiple_of(2) {
                 CAT_SLEEP_A
             } else {
                 CAT_SLEEP_B
             }
         }
         PetState::Stalk => {
-            if ((pet.state_time * 5.0) as usize) % 2 == 0 {
+            if ((pet.state_time * 5.0) as usize).is_multiple_of(2) {
                 CAT_STALK_A
             } else {
                 CAT_STALK_B
             }
         }
         PetState::Petted => {
-            if ((pet.state_time * 3.0) as usize) % 2 == 0 {
+            if ((pet.state_time * 3.0) as usize).is_multiple_of(2) {
                 CAT_PETTED_A
             } else {
                 CAT_PETTED_B
             }
         }
         PetState::Dragged => {
-            if ((pet.state_time * 4.0) as usize) % 2 == 0 {
+            if ((pet.state_time * 4.0) as usize).is_multiple_of(2) {
                 CAT_DRAGGED_A
             } else {
                 CAT_DRAGGED_B
             }
         }
         PetState::Eat => {
-            if ((pet.state_time * 5.0) as usize) % 2 == 0 {
+            if ((pet.state_time * 5.0) as usize).is_multiple_of(2) {
                 CAT_EAT_A
             } else {
                 CAT_EAT_B
@@ -416,7 +416,7 @@ fn dog_frame(pet: &Pet) -> usize {
     }
     match pet.state {
         PetState::Idle => {
-            if ((pet.state_time * 1.6) as usize) % 2 == 0 {
+            if ((pet.state_time * 1.6) as usize).is_multiple_of(2) {
                 DOG_IDLE_A
             } else {
                 DOG_IDLE_B
@@ -429,42 +429,42 @@ fn dog_frame(pet: &Pet) -> usize {
         PetState::Pounce => DOG_POUNCE,
         PetState::PlayBow => DOG_PLAY,
         PetState::Sit => {
-            if ((pet.state_time * 1.0) as usize) % 2 == 0 {
+            if ((pet.state_time * 1.0) as usize).is_multiple_of(2) {
                 DOG_SIT_A
             } else {
                 DOG_SIT_B
             }
         }
         PetState::Sleep => {
-            if ((pet.state_time * 0.8) as usize) % 2 == 0 {
+            if ((pet.state_time * 0.8) as usize).is_multiple_of(2) {
                 DOG_SLEEP_A
             } else {
                 DOG_SLEEP_B
             }
         }
         PetState::Stalk => {
-            if ((pet.state_time * 5.0) as usize) % 2 == 0 {
+            if ((pet.state_time * 5.0) as usize).is_multiple_of(2) {
                 DOG_STALK_A
             } else {
                 DOG_STALK_B
             }
         }
         PetState::Petted => {
-            if ((pet.state_time * 3.5) as usize) % 2 == 0 {
+            if ((pet.state_time * 3.5) as usize).is_multiple_of(2) {
                 DOG_PETTED_A
             } else {
                 DOG_PETTED_B
             }
         }
         PetState::Dragged => {
-            if ((pet.state_time * 4.0) as usize) % 2 == 0 {
+            if ((pet.state_time * 4.0) as usize).is_multiple_of(2) {
                 DOG_DRAGGED_A
             } else {
                 DOG_DRAGGED_B
             }
         }
         PetState::Eat => {
-            if ((pet.state_time * 5.5) as usize) % 2 == 0 {
+            if ((pet.state_time * 5.5) as usize).is_multiple_of(2) {
                 DOG_EAT_A
             } else {
                 DOG_EAT_B
@@ -580,15 +580,15 @@ pub fn toy_sprite(kind: ToyKind) -> &'static SmallSprite {
 pub fn critter_sprite(kind: CritterKind, variant: u8, anim: f32) -> SmallSprite {
     match kind {
         CritterKind::Fly => {
-            if ((anim * 22.0) as usize) % 2 == 0 {
+            if ((anim * 22.0) as usize).is_multiple_of(2) {
                 FLY_A
             } else {
                 FLY_B
             }
         }
-        CritterKind::Butterfly => butterfly(variant, ((anim * 9.0) as usize) % 3 != 0),
+        CritterKind::Butterfly => butterfly(variant, !((anim * 9.0) as usize).is_multiple_of(3)),
         CritterKind::Firefly => {
-            if ((anim * 3.0) as usize) % 2 == 0 {
+            if ((anim * 3.0) as usize).is_multiple_of(2) {
                 FIREFLY_A
             } else {
                 FIREFLY_B

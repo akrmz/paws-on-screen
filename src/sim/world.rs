@@ -403,7 +403,7 @@ impl World {
             self.toss_tennis(at);
         } else if cats > 0 && dogs == 0 {
             self.toss_yarn(at);
-        } else if self.balls_thrown % 2 == 0 {
+        } else if self.balls_thrown.is_multiple_of(2) {
             self.toss_tennis(at);
         } else {
             self.toss_yarn(at);
