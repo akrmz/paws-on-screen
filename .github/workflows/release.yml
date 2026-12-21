@@ -1,4 +1,4 @@
-name: Release binaries
+name: Release
 
 on:
   push:
@@ -14,14 +14,19 @@ on:
 permissions:
   contents: write
 
+# Never run two releases at the same time (e.g. tag push + manual dispatch).
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
 
 jobs:
   build:
     name: Build ${{ matrix.label }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -30,14 +35,23 @@ jobs:
             os: windows-latest
             target: x86_64-pc-windows-msvc
             suffix: windows-x86_64
+          # ubuntu-22.04 (glibc 2.35) keeps the Linux binaries runnable on
+          # Debian 12, Ubuntu 22.04+ and other current distributions.
+          - label: Linux x86_64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            suffix: linux-x86_64
+          # Both macOS architectures are cross-compiled on the Intel runner.
+          # Rust/Xcode support x86_64 <-> arm64 natively, which avoids the
+          # long queue for GitHub's arm64 macOS runners.
           - label: macOS Intel
             os: macos-15
             target: x86_64-apple-darwin
             suffix: macos-x86_64
-          - label: Linux x86_64
-            os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            suffix: linux-x86_64
+          - label: macOS Apple Silicon
+            os: macos-15
+            target: aarch64-apple-darwin
+            suffix: macos-arm64
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -46,13 +60,20 @@ jobs:
         id: version
         shell: bash
         run: |
+          set -euo pipefail
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             v="${GITHUB_REF_NAME#v}"
           else
             v="${{ inputs.version }}"
             v="${v#v}"
           fi
-          echo "value=${v}" >> "$GITHUB_OUTPUT"
+          v="$(printf '%s' "$v" | tr -d '[:space:]')"
+          if [ -z "$v" ]; then
+            echo "::error::Could not determine a release version"
+            exit 1
+          fi
+          echo "value=$v" >> "$GITHUB_OUTPUT"
+          echo "Building PawsOnScreen $v for ${{ matrix.target }}"
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -73,66 +94,113 @@ jobs:
       - name: Stage common files
         shell: bash
         run: |
+          set -euo pipefail
           mkdir -p staging dist
           cp README.md LICENSE staging/
 
-      - name: Package Windows (zip + installer)
+      - name: Package Windows (installer + portable zip)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           $ver = '${{ steps.version.outputs.value }}'
           $suffix = '${{ matrix.suffix }}'
-          Copy-Item "target/${{ matrix.target }}/release/paws-on-screen.exe" staging/paws-on-screen.exe
+          $exe = "target/${{ matrix.target }}/release/paws-on-screen.exe"
+          if (-not (Test-Path $exe)) { throw "Missing binary: $exe" }
+          Copy-Item $exe staging/paws-on-screen.exe
           Compress-Archive -Path staging/* -DestinationPath "dist/PawsOnScreen-$ver-$suffix.zip" -Force
+
           $iscc = (Get-Command ISCC -ErrorAction SilentlyContinue).Source
-          if (-not $iscc) { $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe' }
-          if (-not (Test-Path $iscc)) { throw "Inno Setup compiler not found" }
+          if (-not $iscc) {
+            foreach ($p in @(
+              "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+              "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+            )) {
+              if (Test-Path $p) { $iscc = $p; break }
+            }
+          }
+          if (-not $iscc -or -not (Test-Path $iscc)) {
+            throw "Inno Setup compiler (ISCC.exe) not found"
+          }
+          $out = (Get-Location).Path + "\dist"
           & $iscc `
             "/dAppVersion=$ver" `
-            "/dOutputDir=$((Get-Location).Path)\dist" `
+            "/dOutputDir=$out" `
             "/fPawsOnScreen-$ver-$suffix" `
             "packaging\windows\installer.iss"
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
+          $installer = "dist/PawsOnScreen-$ver-$suffix.exe"
+          if (-not (Test-Path $installer)) { throw "Installer not found at $installer" }
 
-      - name: Package macOS (.app, .tar.gz, .dmg)
+      - name: Package macOS (.app, .dmg, .tar.gz)
         if: runner.os == 'macOS'
         shell: bash
         run: |
           set -euo pipefail
           ver='${{ steps.version.outputs.value }}'
           suffix='${{ matrix.suffix }}'
+          bin="target/${{ matrix.target }}/release/paws-on-screen"
+          test -f "$bin"
+
           app="staging/PawsOnScreen.app"
-          mkdir -p "$app/Contents/MacOS"
-          cp "target/${{ matrix.target }}/release/paws-on-screen" "$app/Contents/MacOS/"
+          rm -rf "$app" dmgroot
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp "$bin" "$app/Contents/MacOS/paws-on-screen"
+          chmod +x "$app/Contents/MacOS/paws-on-screen"
+
           cat > "$app/Contents/Info.plist" <<'PLIST'
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
           <dict>
+              <key>CFBundleDevelopmentRegion</key>
+              <string>en</string>
               <key>CFBundleExecutable</key>
               <string>paws-on-screen</string>
               <key>CFBundleIdentifier</key>
               <string>com.github.akrmz.pawsonscreen</string>
+              <key>CFBundleInfoDictionaryVersion</key>
+              <string>6.0</string>
               <key>CFBundleName</key>
               <string>PawsOnScreen</string>
               <key>CFBundleDisplayName</key>
               <string>PawsOnScreen</string>
-              <key>CFBundleVersion</key>
-              <string>0.1.0</string>
-              <key>CFBundleShortVersionString</key>
-              <string>0.1.0</string>
               <key>CFBundlePackageType</key>
               <string>APPL</string>
+              <key>CFBundleVersion</key>
+              <string>0.0.0</string>
+              <key>CFBundleShortVersionString</key>
+              <string>0.0.0</string>
               <key>LSMinimumSystemVersion</key>
               <string>11.0</string>
+              <key>LSApplicationCategoryType</key>
+              <string>public.app-category.entertainment</string>
+              <key>NSHighResolutionCapable</key>
+              <true/>
+              <key>NSHumanReadableCopyright</key>
+              <string>MIT License - Copyright (c) 2026 akrmz</string>
           </dict>
           </plist>
           PLIST
+
           plutil -replace CFBundleVersion -string "$ver" "$app/Contents/Info.plist"
           plutil -replace CFBundleShortVersionString -string "$ver" "$app/Contents/Info.plist"
           plutil -lint "$app/Contents/Info.plist"
+
+          # Ad-hoc signature so macOS lets the bundle run without a paid
+          # Developer ID certificate.
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+
           tar -czf "dist/PawsOnScreen-$ver-$suffix.tar.gz" -C staging "PawsOnScreen.app"
-          hdiutil create -volname "PawsOnScreen" -srcfolder "$app" -ov -format UDZO "dist/PawsOnScreen-$ver-$suffix.dmg"
+
+          # DMG with the usual drag-to-Applications layout.
+          mkdir -p dmgroot
+          cp -R "$app" dmgroot/
+          ln -s /Applications dmgroot/Applications
+          hdiutil create -volname "PawsOnScreen" -srcfolder dmgroot -ov -format UDZO \
+            "dist/PawsOnScreen-$ver-$suffix.dmg"
+          rm -rf dmgroot
 
       - name: Install cargo-deb
         if: runner.os == 'Linux'
@@ -145,56 +213,94 @@ jobs:
           set -euo pipefail
           ver='${{ steps.version.outputs.value }}'
           suffix='${{ matrix.suffix }}'
-          cp "target/${{ matrix.target }}/release/paws-on-screen" staging/
+          bin="target/${{ matrix.target }}/release/paws-on-screen"
+          test -f "$bin"
+          cp "$bin" staging/
           tar -czf "dist/PawsOnScreen-$ver-$suffix.tar.gz" -C staging paws-on-screen README.md LICENSE
           cargo deb --no-build --target ${{ matrix.target }} --output "dist/PawsOnScreen-$ver-$suffix.deb"
+          test -f "dist/PawsOnScreen-$ver-$suffix.deb"
 
-      - name: Upload artifacts
+      - name: Verify packages were produced
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -lh dist
+          test -n "$(ls -A dist)"
+
+      - name: Upload packages
         uses: actions/upload-artifact@v4
         with:
-          name: dist-${{ matrix.suffix }}
+          name: packages-${{ matrix.suffix }}
           path: dist/*
           if-no-files-found: error
+          retention-days: 7
 
   publish:
     name: Publish GitHub Release
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Resolve tag
         id: tag
         shell: bash
         run: |
+          set -euo pipefail
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            echo "value=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            t="${GITHUB_REF_NAME}"
           else
             v="${{ inputs.version }}"
-            case "$v" in v*) ;; *) v="v$v" ;; esac
-            echo "value=$v" >> "$GITHUB_OUTPUT"
+            v="$(printf '%s' "$v" | tr -d '[:space:]')"
+            case "$v" in v*) t="$v" ;; *) t="v$v" ;; esac
           fi
+          echo "value=$t" >> "$GITHUB_OUTPUT"
 
-      - name: Download artifacts
+      - name: Download all packages
         uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: packages-*
           merge-multiple: true
 
-      - name: List release files
-        run: ls -lh dist
+      - name: Generate SHA256SUMS
+        run: |
+          set -euo pipefail
+          cd dist
+          ls -lh
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
 
-      - name: Create release
+      - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.value }}
           name: PawsOnScreen ${{ steps.tag.outputs.value }}
           generate_release_notes: true
+          fail_on_unmatched_files: true
           files: dist/*
           body: |
-            Download the package for your system:
-            - **Windows 11**: `PawsOnScreen-<version>-windows-x86_64.exe` (installer) or `.zip` (portable)
-            - **macOS Apple Silicon**: `.dmg` or `.tar.gz`
-            - **macOS Intel**: `.dmg` or `.tar.gz`
-            - **Linux x86_64**: `.deb` or `.tar.gz`
+            ## PawsOnScreen ${{ steps.tag.outputs.value }}
 
-            macOS/Linux builds are previews: pets roam, nap and play, but the Windows-only
-            click-through overlay, tray menu, hotkeys and cursor tracking are not available.
+            Pick the package for your system. Every file is also listed in `SHA256SUMS`.
+
+            | Platform | Download | Notes |
+            | --- | --- | --- |
+            | **Windows 10/11 (x86_64)** | `PawsOnScreen-<ver>-windows-x86_64.exe` | Installer (per-user, no admin needed). Full feature set. |
+            | **Windows (portable)** | `PawsOnScreen-<ver>-windows-x86_64.zip` | Unzip and run `paws-on-screen.exe`. |
+            | **macOS Apple Silicon** | `PawsOnScreen-<ver>-macos-arm64.dmg` / `.tar.gz` | M1/M2/M3/M4. Preview build. |
+            | **macOS Intel** | `PawsOnScreen-<ver>-macos-x86_64.dmg` / `.tar.gz` | Preview build. |
+            | **Linux x86_64** | `PawsOnScreen-<ver>-linux-x86_64.deb` / `.tar.gz` | Debian/Ubuntu `.deb`, or unpack the tarball. Preview build. |
+
+            ### First-launch notes
+            - **macOS**: the app is ad-hoc signed (not notarized). If Gatekeeper blocks it,
+              right-click the app and choose **Open**, or run
+              `xattr -dr com.apple.quarantine /Applications/PawsOnScreen.app`.
+            - **Linux**: `sudo apt install ./PawsOnScreen-<ver>-linux-x86_64.deb` (or
+              `chmod +x paws-on-screen && ./paws-on-screen` from the tarball). Needs an
+              X11 or Wayland desktop session.
+            - **Windows**: the installer is not code-signed, so SmartScreen may show
+              "Windows protected your PC" - click **More info -> Run anyway**.
+
+            macOS and Linux builds are previews: the pets roam, nap and play, but the
+            Windows-only click-through overlay, tray menu, hotkeys and cursor tracking are
+            not available.

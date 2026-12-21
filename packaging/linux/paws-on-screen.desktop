@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=PawsOnScreen
+GenericName=Desktop Pets
+Comment=Cats and dogs that live on your desktop
+Exec=paws-on-screen
+Terminal=false
+Categories=Game;Amusement;
+StartupNotify=false

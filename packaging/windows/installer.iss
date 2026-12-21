@@ -1,4 +1,5 @@
 #define AppName "PawsOnScreen"
+#define AppExeName "paws-on-screen.exe"
 #ifndef AppVersion
   #define AppVersion "0.1.0"
 #endif
@@ -15,16 +16,31 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher=akrmz
+AppPublisherURL=https://github.com/akrmz/paws-on-screen
+AppSupportURL=https://github.com/akrmz/paws-on-screen/issues
+AppUpdatesURL=https://github.com/akrmz/paws-on-screen/releases
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
+DisableProgramGroupPage=yes
+; Per-user install by default (no UAC prompt); the user can still choose an
+; all-users install from the privileges dialog.
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
 LicenseFile={#RepoRoot}\LICENSE
 OutputDir={#OutputDir}
 Compression=lzma2
 SolidCompression=yes
-ArchitecturesInstallIn64BitMode=x64compatible
-DisableProgramGroupPage=yes
-UninstallDisplayIcon={app}\paws-on-screen.exe
+CloseApplications=yes
+RestartApplications=no
+WizardStyle=modern
+UninstallDisplayIcon={app}\{#AppExeName}
 UninstallDisplayName={#AppName}
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
 Source: "{#RepoRoot}\staging\paws-on-screen.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -32,11 +48,11 @@ Source: "{#RepoRoot}\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#RepoRoot}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Tasks]
-Name: desktopicon; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
 
 [Icons]
-Name: "{group}\{#AppName}"; Filename: "{app}\paws-on-screen.exe"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\paws-on-screen.exe"; Tasks: desktopicon
+Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\paws-on-screen.exe"; Description: "Launch {#AppName} now"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExeName}"; Description: "Launch {#AppName} now"; Flags: nowait postinstall skipifsilent

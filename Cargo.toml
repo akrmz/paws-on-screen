@@ -5,7 +5,7 @@ edition = "2021"
 rust-version = "1.85"
 description = "PawsOnScreen - a tiny native desktop pet companion written in pure Rust"
 license = "MIT"
-repository = "https://github.com/akrmz/desktop-pets"
+repository = "https://github.com/akrmz/paws-on-screen"
 default-run = "paws-on-screen"
 
 [[bin]]
@@ -58,8 +58,17 @@ Cats and dogs roam the taskbar, chase critters, nap and play on your desktop.
 This Linux build is a preview: pets animate, but Windows-only overlay features
 (click-through, tray, hotkeys and cursor tracking) are not available."""
 depends = "$auto"
+recommends = "libx11-6, libxcb1, libxkbcommon0, libwayland-client0"
 section = "games"
 priority = "optional"
+# Defining `assets` replaces cargo-deb's default "$auto" list, so the binary,
+# docs and desktop entry are all listed explicitly.
+assets = [
+    ["target/release/paws-on-screen", "usr/bin/", "755"],
+    ["packaging/linux/paws-on-screen.desktop", "usr/share/applications/", "644"],
+    ["README.md", "usr/share/doc/paws-on-screen/README.md", "644"],
+    ["LICENSE", "usr/share/doc/paws-on-screen/LICENSE", "644"],
+]
 
 [profile.release]
 opt-level = "z"

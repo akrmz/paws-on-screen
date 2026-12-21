@@ -1,5 +1,7 @@
 # PawsOnScreen
 
+![PawsOnScreen gameplay preview](docs/preview.gif)
+
 A tiny native desktop-pet world in pure Rust for Windows 11. Cats and dogs live on your
 desktop: they roam the taskbar, chase flies and butterflies, follow your cursor, nap in the
 sun, hop onto the title bars of your open windows, play with yarn balls and tennis balls,
@@ -20,14 +22,14 @@ and get the zoomies together.
 ## Download
 
 Ready-to-run installers are published on the
-[Releases page](https://github.com/akrmz/desktop-pets/releases/latest):
+[Releases page](https://github.com/akrmz/paws-on-screen/releases/latest):
 
 - **Windows 11** — `PawsOnScreen-<version>-windows-x86_64.exe` (installer) or `.zip` (portable)
 - **macOS** — `.dmg` for Apple Silicon (`macos-arm64`) or Intel (`macos-x86_64`)
 - **Linux x86_64** — `.deb` package or `.tar.gz`
 
 Pushes of a `v*` tag (for example `v0.1.0`) build and publish all packages
-automatically via GitHub Actions. You can also run the **Release binaries**
+automatically via GitHub Actions. You can also run the **Release**
 workflow manually and enter a version.
 
 ## Quick start
