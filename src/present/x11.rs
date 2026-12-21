@@ -181,10 +181,10 @@ impl X11Presenter {
         for region in &clamped {
             self.put_region(frame, width as usize, region);
         }
-        self.regions_scratch = clamped;
         if !self.alpha {
-            self.update_bounding_shape(frame, width as usize, height as usize);
+            self.update_bounding_shape(frame, width as usize, height as usize, &clamped);
         }
+        self.regions_scratch = clamped;
         let _ = self.conn.flush();
     }
 
@@ -198,23 +198,34 @@ impl X11Presenter {
                 .reserve(region.w as usize * band_h as usize * 4);
             for y in y0..y1 {
                 let row = y as usize * stride;
-                for x in region.x..region.x + region.w {
-                    let px = frame
-                        .get(row + x as usize)
-                        .copied()
-                        .unwrap_or(TRANSPARENT_KEY_RGB);
-                    let pixel: u32 = if px == TRANSPARENT_KEY_RGB {
-                        0
-                    } else if self.native_argb {
-                        0xFF00_0000 | (px & 0x00FF_FFFF)
-                    } else {
-                        let r = (px >> 16) & 0xFF;
-                        let g = (px >> 8) & 0xFF;
-                        let b = px & 0xFF;
-                        let a = if self.depth == 32 { 0xFF00_0000 } else { 0 };
-                        a | self.red.pack(r) | self.green.pack(g) | self.blue.pack(b)
-                    };
-                    self.scratch.extend_from_slice(&pixel.to_ne_bytes());
+                let start = row + region.x as usize;
+                let end = (start + region.w as usize).min(frame.len());
+                if self.native_argb {
+                    for &px in &frame[start..end] {
+                        let pixel: u32 = if px == TRANSPARENT_KEY_RGB {
+                            0
+                        } else {
+                            0xFF00_0000 | (px & 0x00FF_FFFF)
+                        };
+                        self.scratch.extend_from_slice(&pixel.to_ne_bytes());
+                    }
+                } else {
+                    let a = if self.depth == 32 { 0xFF00_0000 } else { 0 };
+                    for &px in &frame[start..end] {
+                        let pixel: u32 = if px == TRANSPARENT_KEY_RGB {
+                            0
+                        } else {
+                            let r = (px >> 16) & 0xFF;
+                            let g = (px >> 8) & 0xFF;
+                            let b = px & 0xFF;
+                            a | self.red.pack(r) | self.green.pack(g) | self.blue.pack(b)
+                        };
+                        self.scratch.extend_from_slice(&pixel.to_ne_bytes());
+                    }
+                }
+                let missing = (region.w as usize).saturating_sub(end.saturating_sub(start));
+                if missing > 0 {
+                    self.scratch.resize(self.scratch.len() + missing * 4, 0);
                 }
             }
             let _ = self.conn.put_image(
@@ -234,11 +245,47 @@ impl X11Presenter {
     }
 
     /// Build an XShape bounding region from the opaque pixels (no compositor).
-    fn update_bounding_shape(&mut self, frame: &[u32], width: usize, height: usize) {
+    /// Scans only the dirty regions (instead of hashing millions of empty
+    /// background pixels every frame) so non-composited WMs stay ultra-light.
+    fn update_bounding_shape(
+        &mut self,
+        frame: &[u32],
+        width: usize,
+        height: usize,
+        dirty: &[Rect],
+    ) {
+        if dirty.is_empty() && self.shape_valid {
+            return;
+        }
         let mut sig: u64 = 0xcbf2_9ce4_8422_2325;
-        for &px in frame.iter().take(width * height) {
-            let v = if px == TRANSPARENT_KEY_RGB { 0u64 } else { 1u64 };
-            sig = (sig ^ v).wrapping_mul(0x0000_0100_0000_01b3);
+        let mut min_y = height;
+        let mut max_y = 0usize;
+        for r in dirty {
+            let y0 = r.y.clamp(0, height as i32) as usize;
+            let y1 = r.bottom().clamp(0, height as i32) as usize;
+            let x0 = r.x.clamp(0, width as i32) as usize;
+            let x1 = r.right().clamp(0, width as i32) as usize;
+            min_y = min_y.min(y0);
+            max_y = max_y.max(y1);
+            sig = (sig ^ r.x as u64 ^ ((r.y as u64) << 16) ^ ((r.w as u64) << 32) ^ ((r.h as u64) << 48))
+                .wrapping_mul(0x0000_0100_0000_01b3);
+            let mut y = y0;
+            while y < y1 {
+                let row = y * width;
+                let mut x = x0;
+                while x < x1 {
+                    let v = if frame.get(row + x).copied().unwrap_or(TRANSPARENT_KEY_RGB)
+                        == TRANSPARENT_KEY_RGB
+                    {
+                        0u64
+                    } else {
+                        1u64
+                    };
+                    sig = (sig ^ v).wrapping_mul(0x0000_0100_0000_01b3);
+                    x += 2;
+                }
+                y += 2;
+            }
         }
         sig ^= ((width as u64) << 32) | height as u64;
         if self.shape_valid && sig == self.shape_sig {
@@ -247,7 +294,7 @@ impl X11Presenter {
         self.shape_sig = sig;
         self.shape_valid = true;
         self.shape_rects.clear();
-        for y in 0..height {
+        for y in min_y..max_y {
             let row = y * width;
             let mut x = 0;
             while x < width {

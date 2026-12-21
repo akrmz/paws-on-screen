@@ -1380,33 +1380,28 @@ impl World {
         }
         self.toys.retain(|t| t.alive);
         self.critters.retain(|c| c.alive);
-        let mut orphan_holders = Vec::new();
-        for toy in &self.toys {
-            if let Some(holder) = toy.held_by {
-                if !self
+        // Zero-allocation orphan cleanup (toy list is capped at MAX_TOYS = 14).
+        for i in 0..self.toys.len() {
+            if let Some(holder) = self.toys[i].held_by {
+                let tid = self.toys[i].id;
+                let still_carried = self
                     .pets
                     .iter()
-                    .any(|p| p.id == holder && p.carried_toy == Some(toy.id))
-                {
-                    orphan_holders.push(toy.id);
+                    .any(|p| p.id == holder && p.carried_toy == Some(tid));
+                if !still_carried {
+                    self.toys[i].held_by = None;
+                    self.toys[i].was_airborne = true;
                 }
             }
         }
-        for toy in &mut self.toys {
-            if orphan_holders.contains(&toy.id) {
-                toy.held_by = None;
-                toy.was_airborne = true;
-            }
-        }
-        let alive_toy_ids: Vec<u32> = self.toys.iter().map(|t| t.id).collect();
         for pet in &mut self.pets {
             if let Some(tid) = pet.target_toy {
-                if !alive_toy_ids.contains(&tid) {
+                if !self.toys.iter().any(|t| t.id == tid) {
                     pet.target_toy = None;
                 }
             }
             if let Some(tid) = pet.carried_toy {
-                if !alive_toy_ids.contains(&tid) {
+                if !self.toys.iter().any(|t| t.id == tid) {
                     pet.carried_toy = None;
                 }
             }

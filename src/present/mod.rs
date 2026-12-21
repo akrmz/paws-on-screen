@@ -74,6 +74,16 @@ impl Presenter {
         }
     }
 
+    /// Update per-entity interactive input regions on pure Wayland so pets,
+    /// toys, and the Quick Menu capture clicks while empty desktop pixels stay
+    /// click-through. No-op on other presenters.
+    pub fn set_input_regions(&mut self, _rects: &[Rect]) {
+        #[cfg(target_os = "linux")]
+        if let Presenter::Wayland(p) = self {
+            p.set_input_regions(_rects);
+        }
+    }
+
     /// Blit `regions` of `frame` (width x height, `0x00RRGGBB`, key colour =
     /// transparent) to the window. A size change forces a full-frame present.
     pub fn present(&mut self, frame: &[u32], width: u32, height: u32, regions: &[Rect]) {

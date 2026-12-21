@@ -1,4 +1,8 @@
 <p align="center">
+  <strong>English</strong> | <a href="README.ar.md">العربية</a>
+</p>
+
+<p align="center">
   <img src="docs/icon.png" alt="PawsOnScreen app icon" width="96" />
 </p>
 
@@ -20,194 +24,93 @@
 </p>
 
 <p align="center">
-  A tiny native desktop-pet world in pure Rust for <strong>Windows, macOS and Linux</strong>.<br/>
-  Cats and dogs roam your taskbar (or Dock / panel), chase flies and butterflies, follow your cursor,<br/>
-  nap in the sun, hop onto open window title bars, play with yarn &amp; tennis balls, and get the zoomies together.
+  A tiny, super-light native desktop-pet world in pure Rust for <strong>Windows, macOS and Linux</strong>.<br/>
+  Cute cats and dogs roam your taskbar, chat in comic speech bubbles, chase yarn &amp; tennis balls,<br/>
+  nap in the sun, hop onto open windows, and get the zoomies together — with zero lag.
 </p>
+
+---
+
+## Easiest Install (One Line — Copy & Paste!)
+
+No coding, no compiling, no admin rights required. Every installer automatically verifies the `SHA256SUMS` checksum.
+
+### Windows 10/11 (open PowerShell and paste)
+```powershell
+irm https://raw.githubusercontent.com/akrmz/paws-on-screen/main/scripts/install.ps1 | iex
+```
+> Want the portable version instead? Run:
+> ```powershell
+> $env:PAWS_PORTABLE="1"; irm https://raw.githubusercontent.com/akrmz/paws-on-screen/main/scripts/install.ps1 | iex
+> ```
+
+### macOS (Apple Silicon & Intel) & Linux (open Terminal and paste)
+```sh
+curl -fsSL https://raw.githubusercontent.com/akrmz/paws-on-screen/main/scripts/install.sh | sh
+```
+- **macOS:** installs `PawsOnScreen.app` into `/Applications` and clears Gatekeeper quarantine automatically. Launch with `open -a PawsOnScreen` (or Spotlight).
+- **Linux:** installs `paws-on-screen`, its desktop launcher, and icon into `~/.local` — no `sudo` needed! Launch with `paws-on-screen` (or from your app menu).
+- **Uninstall anytime:**
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/akrmz/paws-on-screen/main/scripts/install.sh | sh -s -- --uninstall
+  ```
+
+---
+
+## First 30 Seconds (For New Users)
+
+1. **Launch PawsOnScreen.** You'll see 2 cats and 1 dog appear along your taskbar / Dock / panel — and a cute tabby icon in your system tray (or menu bar).
+2. **Right-click any pet** (or press **`Ctrl+Alt+M`**) to open the floating **Quick Menu**: change pet counts, size (`1x`–`3x`), speed, toss yarn/tennis balls, drop treats, start **Party Mode**, hit **Look at Me!**, or open the **About** tab.
+3. **Play directly on your desktop:**
+   - **Move your cursor near a pet** → it turns to look at you.
+   - **Stroke back and forth** → hearts float up and it purrs / wags.
+   - **Double-click a pet** → joyful hop with sparkles and a cute reply.
+   - **Drag a ball** (even out of a dog's mouth!) → carry it while pets watch, then **fling** it!
+   - **Right-click a ball or treat** → pop/remove it with a poof.
+4. **Need quiet time?** Press **`Ctrl+Alt+P`** to hide pets (**0% CPU**), or turn on **Focus Mode** so everyone naps peacefully.
+
+---
+
+## Manual Download
+
+Prefer downloading a file directly? Visit the [**Releases page**](https://github.com/akrmz/paws-on-screen/releases/latest) (all files are verified in `SHA256SUMS`).
+
+| Platform | Package | How to run |
+| --- | --- | --- |
+| **Windows 10/11** (x86_64) | `PawsOnScreen-<ver>-windows-x86_64.exe` | Run the per-user installer (if SmartScreen warns: **More info → Run anyway**) |
+| **Windows** (portable) | `PawsOnScreen-<ver>-windows-x86_64.zip` | Unzip and double-click `paws-on-screen.exe` |
+| **macOS** Apple Silicon | `PawsOnScreen-<ver>-macos-arm64.dmg` / `.tar.gz` | Drag to Applications; if blocked run `xattr -dr com.apple.quarantine /Applications/PawsOnScreen.app` |
+| **macOS** Intel | `PawsOnScreen-<ver>-macos-x86_64.dmg` / `.tar.gz` | Drag to Applications; same `xattr` tip if Gatekeeper warns |
+| **Linux** (Debian / Ubuntu) | `PawsOnScreen-<ver>-linux-x86_64.deb` | `sudo apt install ./PawsOnScreen-<ver>-linux-x86_64.deb` |
+| **Linux** (any distro) | `PawsOnScreen-<ver>-linux-x86_64.tar.gz` | `tar -xzf ... && ./paws-on-screen` |
 
 ---
 
 ## Highlights
 
 - **No black background anywhere.** Native per-pixel transparency on every desktop:
-  - **Windows 10/11**: `WS_EX_LAYERED` + `LWA_COLORKEY` with dirty-rect `softbuffer` blits.
-  - **Linux (X11 / XWayland)**: 32-bit premultiplied ARGB compositing, or `XShape` bounding regions on non-composited WMs (i3, dwm, awesome, Openbox without picom).
-  - **Linux (pure Wayland)**: direct `wl_shm::Format::Argb8888` buffers with empty `opaque_region` and `damage_buffer` (avoids `softbuffer`'s opaque `Xrgb8888` black screen).
-  - **macOS**: AppKit `NSWindow` + `CALayer` + premultiplied ARGB `CGImage`.
-- **Consistent animal colors on every screen.**
-  - macOS tags every `CGImage` with **`kCGColorSpaceSRGB`** so colors match across Display P3 Retina panels and external sRGB monitors.
-  - Linux X11 packs pixels using the visual's exact `(red_mask, green_mask, blue_mask)` so RGB/BGR/depth differences never swap or distort colors.
-  - Every breed defines a complete harmonious 3D shading ramp (`o`, `k`, `s`, `b`, `d`, `t`, `f`, `a`, `i`) — including fixed Husky, Golden, and Shiba ramps — verified by unit tests against transparent-key collisions.
-- **Ultra-light on CPU & RAM.** One stripped native executable (~990 KB on Windows with embedded multi-resolution icon), zero webviews, zero external assets, zero per-frame allocations on hot paths, precomputed contact shadow lookup, adaptive **30 / 10 / 0 FPS** pacing, and dirty-rect blitting.
-- **Interactive balls & toys.** Left-click & drag any yarn/tennis ball (even snatch it right out of a pet's mouth!) to carry it around while pets watch and bounce excitedly; release to **fling** it with cursor velocity; **right-click any toy** to pop/remove it; or click **`Clear Toys`**.
-- **Comic speech bubbles & `"Look at Me!"` reactions.** Pets chat with 60+ species-aware quips (`"Meow!"`, `"Mrrp?"`, `"Woof!"`, `"BALL!!"`, `"Cronch!"`, `"Unhand me!"`) in high-contrast cream-and-espresso bubbles legible on both light and dark wallpapers, turn to face you on demand, react to flying ball bonks, and stir awake if swiped fast. Toggleable via **`Chat ON/OFF`** (`show_speech_bubbles`).
-- **Click-through & focus-safe.** Empty pixels pass clicks straight to the desktop. Never steals focus from your editor, terminal, or game.
-- **Floating pixel-art Quick Menu & hover name/mood tags.** Right-click any pet (or press `Ctrl+Alt+M`) on Windows, Linux, or macOS — zero extra UI frameworks.
-- **Party Mode, Pause & Speed presets.** Launch a ball shower (`Party!`), freeze motion at **0% CPU**, or tune speed between `0.5x` Calm, `1.0x` Normal, `1.5x` Lively, and `2.0x` Wild.
-- **Security-first & zero telemetry.** No network access, atomic `64 KB`-capped config storage, hardened Unix `flock` (`O_NOFOLLOW | O_CLOEXEC`, `0o600`), optional per-user Windows autostart, and `SHA256SUMS` on every release.
-
-## Download
-
-Ready-to-run packages are published on the [**Releases page**](https://github.com/akrmz/paws-on-screen/releases/latest) with `SHA256SUMS`.
-
-| Platform | Package | Notes |
-| --- | --- | --- |
-| **Windows 10/11** (x86_64) | `PawsOnScreen-<ver>-windows-x86_64.exe` | Per-user installer, no admin rights needed |
-| **Windows** (portable) | `PawsOnScreen-<ver>-windows-x86_64.zip` | Unzip and run `paws-on-screen.exe` |
-| **macOS** Apple Silicon | `PawsOnScreen-<ver>-macos-arm64.dmg` / `.tar.gz` | M1–M4, ad-hoc signed menu-bar app |
-| **macOS** Intel | `PawsOnScreen-<ver>-macos-x86_64.dmg` / `.tar.gz` | x86_64 menu-bar app |
-| **Linux** x86_64 | `PawsOnScreen-<ver>-linux-x86_64.deb` / `.tar.gz` | Debian/Ubuntu `.deb` or portable tarball |
-
-Pushing a `v*` tag builds and publishes all packages automatically via GitHub Actions (with strict `clippy -D warnings`, binary size summaries, and `SHA256SUMS`).
-
-## Install & Build
-
-### Install from prebuilt releases
-
-Grab the latest package from the [**Releases page**](https://github.com/akrmz/paws-on-screen/releases/latest) (replace `<ver>` with the tag version, e.g. `0.4.0`).
-
-#### Windows 10/11 (x86_64)
-
-```powershell
-# Option A: Per-user installer (no admin rights required)
-.\PawsOnScreen-<ver>-windows-x86_64.exe
-
-# Option B: Portable zip
-Expand-Archive .\PawsOnScreen-<ver>-windows-x86_64.zip -DestinationPath .\PawsOnScreen
-.\PawsOnScreen\paws-on-screen.exe
-
-# Optional: verify download checksum
-Get-FileHash .\PawsOnScreen-<ver>-windows-x86_64.exe -Algorithm SHA256
-```
-
-> If SmartScreen warns (unsigned binary), click **More info → Run anyway**.
-
-#### macOS (Apple Silicon & Intel)
-
-```sh
-# Option A: Disk image (.dmg) — drag PawsOnScreen.app to Applications
-open PawsOnScreen-<ver>-macos-arm64.dmg        # Intel: PawsOnScreen-<ver>-macos-x86_64.dmg
-
-# Option B: Archive (.tar.gz)
-tar -xzf PawsOnScreen-<ver>-macos-arm64.tar.gz # Intel: PawsOnScreen-<ver>-macos-x86_64.tar.gz
-mv PawsOnScreen.app /Applications/
-
-# Clear Gatekeeper quarantine if macOS blocks the ad-hoc signed app
-xattr -dr com.apple.quarantine /Applications/PawsOnScreen.app
-open /Applications/PawsOnScreen.app
-
-# Optional: verify download checksum
-shasum -a 256 PawsOnScreen-<ver>-macos-*.dmg
-```
-
-#### Linux (x86_64)
-
-```sh
-# Option A: Debian / Ubuntu (.deb) — installs binary, .desktop entry & hicolor icons
-sudo apt install ./PawsOnScreen-<ver>-linux-x86_64.deb
-paws-on-screen
-
-# Option B: Portable tarball (any distro: Fedora, Arch, openSUSE, etc.)
-tar -xzf PawsOnScreen-<ver>-linux-x86_64.tar.gz
-./paws-on-screen
-
-# Optional: verify download checksum
-sha256sum -c SHA256SUMS --ignore-missing
-```
-
-> No GTK or AppIndicator packages required. On X11/XWayland or pure Wayland, standard `libx11` / `libxcb` / `libxkbcommon` / `libwayland-client` runtime libraries are used when present.
-
----
-
-### Build from source
-
-Requires **Rust 1.92+** ([install via rustup](https://rustup.rs/)). No GTK/`-dev` headers and no external asset downloads.
-
-```sh
-git clone https://github.com/akrmz/paws-on-screen.git
-cd paws-on-screen
-```
-
-#### Windows (PowerShell)
-
-```powershell
-# Build & run (embeds packaging\windows\paws-on-screen.ico automatically if rc.exe is installed)
-cargo build --release
-.\target\release\paws-on-screen.exe
-
-# Optional: install directly into Cargo's bin directory
-cargo install --path . --locked
-
-# Optional: build the Windows installer (requires Inno Setup 6)
-New-Item -ItemType Directory -Force staging, dist | Out-Null
-Copy-Item target\release\paws-on-screen.exe, README.md, LICENSE staging\
-iscc /dAppVersion=0.4.0 /dOutputDir="$PWD\dist" /fPawsOnScreen-0.4.0-windows-x86_64 packaging\windows\installer.iss
-```
-
-#### macOS (Apple Silicon & Intel)
-
-```sh
-# Build & run natively
-cargo build --release
-./target/release/paws-on-screen
-
-# Optional: install into Cargo's bin directory
-cargo install --path . --locked
-
-# Optional: cross-compile for the other Mac architecture
-rustup target add aarch64-apple-darwin x86_64-apple-darwin
-cargo build --release --locked --target aarch64-apple-darwin
-cargo build --release --locked --target x86_64-apple-darwin
-```
-
-#### Linux (X11 / XWayland / pure Wayland)
-
-```sh
-# Build & run
-cargo build --release
-./target/release/paws-on-screen
-
-# Optional: install into Cargo's bin directory
-cargo install --path . --locked
-
-# Optional: build a .deb package with desktop entry & 16–512 px hicolor icons
-cargo install cargo-deb
-cargo deb --locked
-sudo apt install ./target/debian/paws-on-screen_*.deb
-```
-
-#### Useful CLI flags
-
-`--cats <0-12>`, `--dogs <0-12>`, `--scale <1-3>`, `--speed <50-200>`, `--hidden`, `--reset-config`, `--version`, `--help`.
-
-## Platform support
-
-| Feature | Windows 10/11 | Linux (X11 / XWayland) | Linux (pure Wayland) | macOS |
-| --- | :---: | :---: | :---: | :---: |
-| Transparent overlay (no black box) | Yes (`LWA_COLORKEY`) | Yes (ARGB / `XShape`) | Yes (`wl_shm` ARGB8888) | Yes (`CGImage` ARGB) |
-| Consistent colors across screens | Yes (32-bit DIB) | Yes (visual RGB masks) | Yes (ARGB8888) | Yes (`kCGColorSpaceSRGB`) |
-| Click-through empty pixels | Yes | Yes | Via compositor | Yes (`ignoresMouseEvents`) |
-| Global cursor tracking (pet, drag, laser) | Yes | Yes | Over window | Yes (`NSEvent`) |
-| Floating pixel-art Quick Menu | Yes | Yes | Yes | Yes |
-| Hover breed & mood tags | Yes | Yes | Yes | Yes |
-| Window perching & fullscreen auto-pause | Yes | Yes (EWMH) | — | Yes (`CGWindow`) |
-| System tray / menu bar icon | Yes | Yes (`ksni` D-Bus) | Yes (`ksni` D-Bus) | Yes (AppKit) |
-| Global hotkeys | Yes | Yes (`global-hotkey`) | — (compositor policy) | Yes (`global-hotkey`) |
-| Evening fireflies (local time) | Yes | Yes (`localtime_r`) | Yes (`localtime_r`) | Yes (`localtime_r`) |
+  - **Windows 10/11**: `WS_EX_LAYERED` + `LWA_COLORKEY` with solid `0xFF` alpha stamped on non-key pixels (zero washed-out / translucent pets over white or dark backgrounds!).
+  - **Linux (X11 / XWayland)**: 32-bit premultiplied ARGB compositing, or dirty-rect `XShape` on non-composited WMs (i3, dwm, awesome, Openbox without picom), with accurate panel/dock/multi-monitor coordinate translation.
+  - **Linux (pure Wayland)**: direct `wl_shm::Format::Argb8888` buffers + per-entity `wl_surface::set_input_region` so empty pixels pass clicks straight through while pets, toys, and the Quick Menu remain directly clickable and draggable!
+  - **macOS**: AppKit `NSWindow` + `CALayer` + premultiplied sRGB `CGImage` (`kCGColorSpaceSRGB`).
+- **Interactive balls & toys.** Grab, carry, snatch from a pet's mouth, fling with momentum, watch height-scaled shadows & spin, trigger playful bonk reactions, right-click to pop, or click **`Clear Toys`**.
+- **Comic speech bubbles & `"Look at Me!"`.** 60+ witty cat and dog quips in high-contrast cream-and-espresso bubbles legible on both light and dark wallpapers, toggleable via **`Chat ON/OFF`**.
+- **Ultra-light on CPU & RAM.** One stripped native executable (~990 KB on Windows with embedded multi-resolution icon), zero webviews, zero external runtime assets, zero per-frame allocations on hot paths, dirty-rect blitting, FNV-1a idle skip, and adaptive **30 / 10 / 0 FPS** pacing.
+- **Security-first & zero telemetry.** No network access at runtime, atomic `64 KB`-capped config I/O, hardened Unix `flock` (`O_NOFOLLOW | O_CLOEXEC`, `0o600`), strict compile-time URL allowlist for About links, and `SHA256SUMS` on every release.
 
 ## Controls
 
 | Input | Action |
 | --- | --- |
 | Move cursor near a pet | Turns to watch you; curious cats may stalk your pointer |
-| Hover a pet (~0.45 s) | Shows breed & live mood pill (e.g. `Husky · Zoomies!`) |
-| Stroke back and forth over a pet | Petting — hearts float up and it sits happily |
-| Double-click a pet | Joyful hop with hearts and sparkles |
+| Hover a pet (~0.45 s) | Shows name, breed & live mood pill (e.g. `Milo · Husky · Zoomies!`) |
+| Stroke back and forth over a pet | Petting — hearts float up and it purrs / wags |
+| Double-click a pet | Joyful hop with hearts, sparkles & a cute quip |
 | Press, drag, and release a pet | Pick up (dangles), carry, and gently toss onto windows or the floor |
 | Press, drag, and release a toy | Carry yarn/tennis balls (even snatch from a pet's mouth!) and fling with momentum |
 | Right-click a toy | Pop and remove that ball or treat with a poof & pet reaction |
 | Right-click any pet | Open/close the floating pixel-art **Quick Menu** (`Pets` & `About` tabs) |
-| Watch sleeping pets | `z Z z` drifts up; they wake with a big play-bow stretch |
+| Fast cursor swipe over a sleeping pet | Gently stirs it awake with a yawn |
 
 ## Hotkeys
 
@@ -216,30 +119,43 @@ All five shortcuts are rebindable in `config.toml` and dynamically reflected in 
 | Default Shortcut | Action |
 | --- | --- |
 | `Ctrl+Alt+P` | Show / hide pets (hidden = **0 FPS**, 0% CPU) |
-| `Ctrl+Alt+L` | Toggle laser pointer (pets chase the pulsing red dot without blocking clicks) |
+| `Ctrl+Alt+L` | Toggle laser pointer (cats chase the red dot without blocking clicks) |
 | `Ctrl+Alt+B` | Toss a ball at the cursor |
 | `Ctrl+Alt+C` | Call all awake pets playfully to your cursor |
 | `Ctrl+Alt+M` | Open / close the floating pixel-art Quick Menu |
 
+## Platform support
+
+| Feature | Windows 10/11 | Linux (X11 / XWayland) | Linux (pure Wayland) | macOS |
+| --- | :---: | :---: | :---: | :---: |
+| Transparent overlay (no black box) | Yes (`LWA_COLORKEY`) | Yes (ARGB / `XShape`) | Yes (`wl_shm` ARGB8888) | Yes (`CGImage` ARGB) |
+| Consistent colors across screens | Yes (32-bit DIB) | Yes (visual RGB masks) | Yes (ARGB8888) | Yes (`kCGColorSpaceSRGB`) |
+| Click-through empty pixels | Yes | Yes (`XShape` input) | Yes (`wl_surface` input region) | Yes (`ignoresMouseEvents`) |
+| Click / pet / drag / Quick Menu | Yes | Yes (panel-offset fixed) | Yes (event fallback + regions) | Yes (`NSEvent`) |
+| Window perching & fullscreen auto-pause | Yes | Yes (EWMH) | — | Yes (`CGWindow`) |
+| System tray / menu bar icon | Yes | Yes (`ksni` D-Bus) | Yes (`ksni` D-Bus) | Yes (AppKit) |
+| Global hotkeys | Yes | Yes (`global-hotkey`) | — (compositor policy) | Yes (`global-hotkey`) |
+| Evening fireflies (local time) | Yes | Yes (`localtime_r`) | Yes (`localtime_r`) | Yes (`localtime_r`) |
+
 ## Breeds
 
-Zero-asset 32×32 ASCII sprite matrices compiled into the binary (27 frames each for cats and dogs), with complete 3D shading ramps per breed:
+Zero-asset 32×32 ASCII sprite matrices compiled into the binary (27 frames each for cats and dogs), with complete 3D shading ramps and crisp dark-ink outlines:
 
-- **Cats (7)**: Orange Tabby, Tuxedo, Calico, Siamese, Black Cat, **Russian Blue**, **Cream**
-- **Dogs (5)**: Corgi, Shiba Inu, Golden Retriever, Husky, **Beagle**
+- **Cats (7):** Orange Tabby, Tuxedo, Calico, Siamese, Black Cat, Russian Blue, Cream
+- **Dogs (5):** Corgi, Shiba Inu, Golden Retriever, Husky, Beagle
 
 ## Configuration
 
 Both the **installer** and **portable** versions store `config.toml` in your OS user config folder — **not** next to `paws-on-screen.exe` or the binary (a `config.toml` placed beside the executable is ignored):
 
-- **Windows**: `%APPDATA%\PawsOnScreen\PawsOnScreen\config\config.toml`
-- **Linux**: `~/.config/pawsonscreen/config.toml` (or `$XDG_CONFIG_HOME/pawsonscreen/config.toml` if set — note lowercase `pawsonscreen` with no hyphens)
-- **macOS**: `~/Library/Application Support/com.PawsOnScreen.PawsOnScreen/config.toml`
+- **Windows:** `%APPDATA%\PawsOnScreen\PawsOnScreen\config\config.toml`
+- **Linux:** `~/.config/pawsonscreen/config.toml` (or `$XDG_CONFIG_HOME/pawsonscreen/config.toml` — lowercase `pawsonscreen`, no hyphens)
+- **macOS:** `~/Library/Application Support/com.PawsOnScreen.PawsOnScreen/config.toml`
 
 ### Manually editing `config.toml` (portable & installed)
 
-1. **Quit PawsOnScreen first** (tray menu or Quick Menu → **Quit**). The app saves its in-memory config on exit, so editing while it is running will be overwritten when you close it.
-2. **Create the folder & open `config.toml`** (if it doesn't exist yet, the app uses defaults until a setting is changed or you create the file manually):
+1. **Quit PawsOnScreen first** (tray menu or Quick Menu → **Quit**), because exiting saves the in-memory settings and would overwrite changes made while running.
+2. **Create & open `config.toml`:**
 
    **Windows (PowerShell):**
    ```powershell
@@ -247,23 +163,19 @@ Both the **installer** and **portable** versions store `config.toml` in your OS 
    New-Item -ItemType Directory -Force $dir | Out-Null
    notepad "$dir\config.toml"
    ```
-
    **Linux:**
    ```sh
    dir="${XDG_CONFIG_HOME:-$HOME/.config}/pawsonscreen"
    mkdir -p "$dir"
    ${EDITOR:-nano} "$dir/config.toml"
    ```
-
    **macOS:**
    ```sh
    dir="$HOME/Library/Application Support/com.PawsOnScreen.PawsOnScreen"
    mkdir -p "$dir"
    open -e "$dir/config.toml"
    ```
-
-3. **Paste or edit the settings you want** (missing keys automatically fall back to defaults, and out-of-range values are clamped safely), **save**, and **relaunch** PawsOnScreen.
-4. To reset to defaults at any time, run `paws-on-screen --reset-config` (or use tray **Options → Reset to Defaults**). For temporary overrides without editing the file, pass CLI flags such as `--cats 3 --dogs 2 --scale 2 --speed 150`.
+3. **Save and relaunch.** Missing keys fall back to defaults and out-of-range values are clamped safely. To reset anytime, run `paws-on-screen --reset-config` (or use tray **Options → Reset to Defaults**).
 
 ```toml
 cats = 2
@@ -285,32 +197,47 @@ call_pets = "Ctrl+Alt+C"
 toggle_menu = "Ctrl+Alt+M"
 ```
 
-## Architecture
+## Build from Source
+
+Requires **Rust 1.92+** ([install via rustup](https://rustup.rs/)). No GTK/`-dev` headers required.
+
+```sh
+git clone https://github.com/akrmz/paws-on-screen.git
+cd paws-on-screen
+cargo build --release
+```
+
+| OS | Run | Install / Package |
+| --- | --- | --- |
+| **Windows (PowerShell)** | `.\target\release\paws-on-screen.exe` | `cargo install --path . --locked` (optional Inno Setup: `iscc /dAppVersion=0.4.0 /dOutputDir="$PWD\dist" packaging\windows\installer.iss`) |
+| **macOS** | `./target/release/paws-on-screen` | `cargo install --path . --locked` (cross-target: `rustup target add aarch64-apple-darwin x86_64-apple-darwin`) |
+| **Linux** | `./target/release/paws-on-screen` | `cargo install --path . --locked` (or `.deb`: `cargo install cargo-deb && cargo deb --locked`) |
+
+CLI flags: `--cats <0-12>`, `--dogs <0-12>`, `--scale <1-3>`, `--speed <50-200>`, `--hidden`, `--reset-config`, `--version`, `--help`.
+
+## Architecture & Verification
 
 ```text
 src/
-  main.rs              winit 0.30 event loop, Quick Menu, hover tags, adaptive pacing
-  lib.rs               TRANSPARENT_KEY_RGB, PixelMode (ColorKey / Alpha)
-  config.rs            TOML settings, hotkey validation & persistence
+  main.rs              winit 0.30 loop, Quick Menu, Wayland event fallback, adaptive pacing
+  lib.rs               Shared icon, safe URL allowlist, TRANSPARENT_KEY_RGB, PixelMode
+  config.rs            Atomic TOML settings, hotkey validation & persistence
   math.rs              Vec2, Rect, deterministic xorshift64* RNG
   platform/            windows.rs, x11.rs, macos.rs, unix.rs, fallback.rs
-  present/             soft.rs (Windows), x11.rs (ARGB/XShape + RGB masks),
-                       wayland.rs (wl_shm ARGB8888), macos.rs (sRGB CGImage)
-  sim/                 pet.rs, critter.rs, toy.rs, world.rs (fixed 60 Hz)
-  render/              canvas.rs, font.rs, ui.rs, patterns.rs, sprites.rs, mod.rs
+  present/             soft.rs (Windows), x11.rs (ARGB/XShape), wayland.rs (wl_shm ARGB8888), macos.rs
+  sim/                 pet.rs (quips/speech), critter.rs, toy.rs, world.rs (fixed 60 Hz)
+  render/              canvas.rs, font.rs, ui.rs (Pets | About), patterns.rs, sprites.rs, mod.rs
   tray.rs / tray/      desktop.rs (Windows, macOS, Linux ksni)
-packaging/             Inno Setup Windows installer & Linux .desktop entry
-.github/workflows/     ci.yml (4-target strict CI + artifacts), release.yml (installers + SHA256SUMS)
+scripts/               install.sh (Linux/macOS), install.ps1 (Windows)
+packaging/             Inno Setup installer, Windows .ico/.rc, Linux .desktop & 16–512 px icons
+.github/workflows/     ci.yml (4-target strict CI), release.yml (packages + SHA256SUMS)
 ```
-
-## Verification
 
 ```sh
 cargo test                                                        # 94 unit tests
 cargo clippy --all-targets -- -D warnings                         # Windows
 cargo clippy --target x86_64-unknown-linux-gnu --all-targets      # Linux
 cargo clippy --target aarch64-apple-darwin --all-targets          # macOS
-cargo build --release                                             # stripped release binary
 ```
 
 ## About

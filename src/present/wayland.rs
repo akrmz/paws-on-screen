@@ -15,7 +15,7 @@ use memmap2::MmapMut;
 use rustix::fs::{fcntl_add_seals, memfd_create, MemfdFlags, SealFlags};
 use wayland_client::backend::{Backend, ObjectId};
 use wayland_client::protocol::{
-    wl_buffer, wl_compositor, wl_registry, wl_shm, wl_shm_pool, wl_surface,
+    wl_buffer, wl_compositor, wl_region, wl_registry, wl_shm, wl_shm_pool, wl_surface,
 };
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
 use winit::raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
@@ -115,6 +115,18 @@ impl Dispatch<wl_buffer::WlBuffer, ()> for WlGlobals {
         _: &mut Self,
         _: &wl_buffer::WlBuffer,
         _: wl_buffer::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
+}
+
+impl Dispatch<wl_region::WlRegion, ()> for WlGlobals {
+    fn event(
+        _: &mut Self,
+        _: &wl_region::WlRegion,
+        _: wl_region::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
@@ -223,6 +235,8 @@ pub struct WaylandPresenter {
     surface: wl_surface::WlSurface,
     shm_buf: Option<ShmSurface>,
     regions_scratch: Vec<Rect>,
+    input_sig: u64,
+    input_valid: bool,
 }
 
 impl WaylandPresenter {
@@ -281,7 +295,43 @@ impl WaylandPresenter {
             surface,
             shm_buf: None,
             regions_scratch: Vec::with_capacity(32),
+            input_sig: 0,
+            input_valid: false,
         })
+    }
+
+    /// Update the Wayland surface input region to match interactive pets, toys,
+    /// and the open Quick Menu so empty pixels pass clicks straight through to
+    /// the desktop while pets and toys remain directly clickable & draggable on
+    /// pure Wayland sessions.
+    pub fn set_input_regions(&mut self, rects: &[Rect]) {
+        let mut sig: u64 = 0xcbf2_9ce4_8422_2325;
+        for r in rects {
+            for v in [r.x, r.y, r.w, r.h] {
+                sig = (sig ^ v as u64).wrapping_mul(0x0000_0100_0000_01b3);
+            }
+        }
+        sig ^= rects.len() as u64;
+        if self.input_valid && sig == self.input_sig {
+            return;
+        }
+        self.input_sig = sig;
+        self.input_valid = true;
+
+        let Some(compositor) = &self.globals.compositor else {
+            return;
+        };
+        let qh = self.queue.handle();
+        let region = compositor.create_region(&qh, ());
+        for r in rects {
+            if r.w > 0 && r.h > 0 {
+                region.add(r.x, r.y, r.w, r.h);
+            }
+        }
+        self.surface.set_input_region(Some(&region));
+        region.destroy();
+        self.surface.commit();
+        let _ = self.conn.flush();
     }
 
     pub fn present(&mut self, frame: &[u32], width: u32, height: u32, regions: &[Rect]) {
@@ -334,12 +384,11 @@ impl WaylandPresenter {
 
         for r in &clamped {
             for y in r.y..r.bottom() {
-                let row = y as usize * stride;
-                for x in r.x..r.right() {
-                    let idx = row + x as usize;
-                    let px = frame.get(idx).copied().unwrap_or(TRANSPARENT_KEY_RGB);
-                    if idx < dst.len() {
-                        dst[idx] = if px == TRANSPARENT_KEY_RGB {
+                let start = y as usize * stride + r.x as usize;
+                let end = (start + r.w as usize).min(frame.len()).min(dst.len());
+                if start < end {
+                    for (out, &px) in dst[start..end].iter_mut().zip(&frame[start..end]) {
+                        *out = if px == TRANSPARENT_KEY_RGB {
                             0
                         } else {
                             0xFF00_0000 | (px & 0x00FF_FFFF)

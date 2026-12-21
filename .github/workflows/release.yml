@@ -217,7 +217,9 @@ jobs:
           bin="target/${{ matrix.target }}/release/paws-on-screen"
           test -f "$bin"
           cp "$bin" staging/
-          tar -czf "dist/PawsOnScreen-$ver-$suffix.tar.gz" -C staging paws-on-screen README.md LICENSE
+          cp packaging/linux/paws-on-screen.desktop staging/
+          cp packaging/icons/paws-on-screen-256.png staging/paws-on-screen.png
+          tar -czf "dist/PawsOnScreen-$ver-$suffix.tar.gz" -C staging paws-on-screen paws-on-screen.desktop paws-on-screen.png README.md LICENSE
           cargo deb --no-build --target ${{ matrix.target }} --output "dist/PawsOnScreen-$ver-$suffix.deb"
           test -f "dist/PawsOnScreen-$ver-$suffix.deb"
 
@@ -289,7 +291,21 @@ jobs:
           body: |
             ## PawsOnScreen ${{ steps.tag.outputs.value }}
 
-            Pick the package for your system. Every file is verified in `SHA256SUMS`.
+            ### One-line install (easiest!)
+
+            **Windows (PowerShell — no admin needed):**
+            ```powershell
+            irm https://raw.githubusercontent.com/akrmz/paws-on-screen/main/scripts/install.ps1 | iex
+            ```
+
+            **macOS & Linux (Terminal):**
+            ```sh
+            curl -fsSL https://raw.githubusercontent.com/akrmz/paws-on-screen/main/scripts/install.sh | sh
+            ```
+
+            ---
+
+            Or pick a package manually below. Every file is verified in `SHA256SUMS`.
 
             | Platform | Download | Notes |
             | --- | --- | --- |

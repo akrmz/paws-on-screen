@@ -182,19 +182,28 @@ impl Overlay {
         self.metrics
     }
 
-    /// Re-read the window size, `_NET_WORKAREA` and bottom dock panels.
+    /// Re-read the window origin, size, `_NET_WORKAREA` and bottom dock panels.
     pub fn refresh_metrics(&mut self) -> ScreenMetrics {
         let size = self.winit_window.inner_size();
         let width = size.width.max(1) as i32;
         let height = size.height.max(1) as i32;
+        let mut origin_x = 0;
+        let mut origin_y = 0;
         let mut floor_y = height;
 
         if let Some(x11) = &self.x11 {
+            // Translate our overlay window's real root coordinates so clicks
+            // line up accurately even with top bars (GNOME), left docks
+            // (Ubuntu), or secondary monitors with non-zero offsets.
+            if let Some((ox, oy)) = x11.translate_to_root(x11.window) {
+                origin_x = ox;
+                origin_y = oy;
+            }
             if let Some(vals) = x11.property_u32(x11.root, x11.atoms.workarea) {
                 if vals.len() >= 4 {
-                    let bottom = vals[1] as i32 + vals[3] as i32;
-                    if bottom > height / 2 && bottom <= height {
-                        floor_y = floor_y.min(bottom);
+                    let bottom_local = (vals[1] as i32 + vals[3] as i32) - origin_y;
+                    if bottom_local > height / 2 && bottom_local <= height {
+                        floor_y = floor_y.min(bottom_local);
                     }
                 }
             }
@@ -205,9 +214,10 @@ impl Overlay {
                     {
                         continue;
                     }
-                    if let Some((_, y)) = x11.translate_to_root(w) {
-                        if y > height / 2 && y < floor_y {
-                            floor_y = y;
+                    if let Some((_, wy)) = x11.translate_to_root(w) {
+                        let y_local = wy - origin_y;
+                        if y_local > height / 2 && y_local < floor_y {
+                            floor_y = y_local;
                         }
                     }
                 }
@@ -215,13 +225,19 @@ impl Overlay {
         }
 
         self.metrics = ScreenMetrics {
-            origin_x: 0,
-            origin_y: 0,
+            origin_x,
+            origin_y,
             width,
             height,
             floor_y: floor_y.clamp(1, height),
         };
         self.metrics
+    }
+
+    /// Whether this Linux overlay has global X11 pointer polling (`QueryPointer`).
+    /// False on pure Wayland sessions where input comes from `winit` events.
+    pub fn has_global_cursor(&self) -> bool {
+        self.x11.is_some()
     }
 
     /// Empty XShape input region = whole window click-through.
@@ -237,16 +253,13 @@ impl Overlay {
         let Some(x11) = &self.x11 else {
             return;
         };
-        let rects: Vec<xproto::Rectangle> = if click_through {
-            Vec::new()
-        } else {
-            vec![xproto::Rectangle {
-                x: 0,
-                y: 0,
-                width: self.metrics.width.clamp(1, u16::MAX as i32) as u16,
-                height: self.metrics.height.clamp(1, u16::MAX as i32) as u16,
-            }]
-        };
+        let single = [xproto::Rectangle {
+            x: 0,
+            y: 0,
+            width: self.metrics.width.clamp(1, u16::MAX as i32) as u16,
+            height: self.metrics.height.clamp(1, u16::MAX as i32) as u16,
+        }];
+        let rects: &[xproto::Rectangle] = if click_through { &[] } else { &single };
         let _ = x11.conn.shape_rectangles(
             SO::SET,
             SK::INPUT,
@@ -254,7 +267,7 @@ impl Overlay {
             x11.window,
             0,
             0,
-            &rects,
+            rects,
         );
         let _ = x11.conn.flush();
     }
@@ -332,6 +345,7 @@ impl Overlay {
         let left_down = reply.mask.contains(KeyButMask::BUTTON1);
         let (lx, ly) = self.metrics.to_local(gx, gy);
         let right_down = reply.mask.contains(xproto::KeyButMask::BUTTON3);
+        let inside = reply.same_screen && self.metrics.contains_global(gx, gy);
         CursorSample {
             global_x: gx,
             global_y: gy,
@@ -339,7 +353,7 @@ impl Overlay {
             local_y: ly,
             left_down,
             right_down,
-            inside: self.metrics.contains_global(gx, gy),
+            inside,
         }
     }
 

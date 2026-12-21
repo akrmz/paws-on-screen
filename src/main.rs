@@ -79,6 +79,13 @@ struct Running {
     last_frame_sig: u64,
     last_dirty: Vec<Rect>,
     damage_scratch: Vec<Rect>,
+    /// Reusable buffer of interactive hit-rects pushed to pure Wayland sessions.
+    #[cfg(target_os = "linux")]
+    input_regions_scratch: Vec<Rect>,
+    /// Window-event pointer fallback used on pure Wayland (where X11 QueryPointer
+    /// is unavailable) so petting, clicking, dragging, Quick Menu & ball carry work.
+    #[cfg(target_os = "linux")]
+    fallback_cursor: paws_on_screen::platform::CursorSample,
 }
 
 impl Running {
@@ -529,6 +536,13 @@ impl App {
         let dt = (now - run.last_tick).as_secs_f32().clamp(0.0, MAX_FRAME_DT);
         run.last_tick = now;
 
+        #[cfg(target_os = "linux")]
+        let sample = if !run.overlay.has_global_cursor() {
+            run.fallback_cursor
+        } else {
+            run.overlay.cursor()
+        };
+        #[cfg(not(target_os = "linux"))]
         let sample = run.overlay.cursor();
         let cursor_pos = Vec2::new(sample.local_x as f32, sample.local_y as f32);
         let left_press = sample.inside && sample.left_down && !run.prev_left_down;
@@ -594,6 +608,36 @@ impl App {
             if steps == MAX_STEPS_PER_FRAME {
                 run.accumulator = 0.0;
             }
+        }
+
+        // Keep Wayland surface input region synced with pets, toys, and the open
+        // Quick Menu so empty desktop stays click-through while pets stay clickable.
+        #[cfg(target_os = "linux")]
+        if !run.overlay.has_global_cursor() {
+            let mut rects = std::mem::take(&mut run.input_regions_scratch);
+            rects.clear();
+            if run.quick_menu.open {
+                rects.push(run.quick_menu.rect);
+            } else if run.world.dragging.is_some() || run.world.dragging_toy.is_some() {
+                rects.push(Rect::new(
+                    0,
+                    0,
+                    run.renderer.width() as i32,
+                    run.renderer.height() as i32,
+                ));
+            } else {
+                let s = run.world.pet_scale;
+                for pet in &run.world.pets {
+                    rects.push(pet.hit_rect(s).inflate(4, 4));
+                }
+                for toy in &run.world.toys {
+                    if toy.alive {
+                        rects.push(toy.hit_rect(s).inflate(5, 5));
+                    }
+                }
+            }
+            run.presenter.set_input_regions(&rects);
+            run.input_regions_scratch = rects;
         }
 
         let want_capture = run.quick_menu.open || run.world.wants_pointer_capture(cursor_pos);
@@ -785,6 +829,10 @@ impl App {
                 metrics.height.max(1),
             )],
             damage_scratch: Vec::with_capacity(32),
+            #[cfg(target_os = "linux")]
+            input_regions_scratch: Vec::with_capacity(24),
+            #[cfg(target_os = "linux")]
+            fallback_cursor: paws_on_screen::platform::CursorSample::none(),
         });
         self.sync_tray();
     }
@@ -832,6 +880,44 @@ impl ApplicationHandler<UserEvent> for App {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => self.shutdown(event_loop),
+            #[cfg(target_os = "linux")]
+            WindowEvent::CursorMoved { position, .. } => {
+                if let Some(run) = self.running.as_mut() {
+                    let m = run.overlay.metrics();
+                    let lx = position.x.round() as i32;
+                    let ly = position.y.round() as i32;
+                    run.fallback_cursor.local_x = lx;
+                    run.fallback_cursor.local_y = ly;
+                    run.fallback_cursor.global_x = m.origin_x + lx;
+                    run.fallback_cursor.global_y = m.origin_y + ly;
+                    run.fallback_cursor.inside =
+                        lx >= 0 && ly >= 0 && lx < m.width && ly < m.height;
+                    run.next_frame = Instant::now();
+                }
+            }
+            #[cfg(target_os = "linux")]
+            WindowEvent::CursorLeft { .. } => {
+                if let Some(run) = self.running.as_mut() {
+                    run.fallback_cursor.inside = false;
+                }
+            }
+            #[cfg(target_os = "linux")]
+            WindowEvent::MouseInput { state, button, .. } => {
+                if let Some(run) = self.running.as_mut() {
+                    let down = state == ElementState::Pressed;
+                    match button {
+                        winit::event::MouseButton::Left => {
+                            run.fallback_cursor.left_down = down;
+                            run.next_frame = Instant::now();
+                        }
+                        winit::event::MouseButton::Right => {
+                            run.fallback_cursor.right_down = down;
+                            run.next_frame = Instant::now();
+                        }
+                        _ => {}
+                    }
+                }
+            }
             WindowEvent::KeyboardInput { event, .. }
                 if event.state == ElementState::Pressed
                     && matches!(event.logical_key, Key::Named(NamedKey::Escape)) =>
@@ -840,12 +926,11 @@ impl ApplicationHandler<UserEvent> for App {
                     if run.quick_menu.open {
                         run.quick_menu.close();
                         run.next_frame = Instant::now();
-                        #[cfg(not(windows))]
-                        return;
+                    } else if run.world.laser_on {
+                        run.world.set_laser(false);
+                        run.next_frame = Instant::now();
                     }
                 }
-                #[cfg(not(windows))]
-                self.shutdown(event_loop);
             }
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                 if let Some(run) = self.running.as_mut() {
