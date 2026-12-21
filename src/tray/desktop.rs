@@ -17,9 +17,7 @@ use std::sync::Arc;
 
 use global_hotkey::hotkey::{Code, HotKey, Modifiers};
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
-use muda::{
-    CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
-};
+use muda::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
 use crate::config::{Config, HotkeyBinding, MAX_PETS_PER_SPECIES, MAX_SCALE, MIN_SCALE};
@@ -29,10 +27,9 @@ use crate::tray::{
     MENU_ID_DROP_TREATS, MENU_ID_FOCUS_MODE, MENU_ID_LASER, MENU_ID_LOOK_AT_ME, MENU_ID_NAP_TIME,
     MENU_ID_OPEN_ABOUT, MENU_ID_OPEN_DEV_SITE, MENU_ID_OPEN_ISSUES, MENU_ID_OPEN_REPO,
     MENU_ID_PARTY_MODE, MENU_ID_QUIT, MENU_ID_RESET_CONFIG, MENU_ID_SPIN_PETS,
-    MENU_ID_TOGGLE_AUTO_PAUSE,
-    MENU_ID_TOGGLE_MENU, MENU_ID_TOGGLE_NAMES, MENU_ID_TOGGLE_PAUSE, MENU_ID_TOGGLE_SPEECH,
-    MENU_ID_TOGGLE_TOOLTIPS, MENU_ID_TOGGLE_VISIBLE, MENU_ID_TOSS_BALL, MENU_ID_TOSS_TENNIS,
-    MENU_ID_TOSS_YARN,
+    MENU_ID_TOGGLE_AUTO_PAUSE, MENU_ID_TOGGLE_MENU, MENU_ID_TOGGLE_NAMES, MENU_ID_TOGGLE_PAUSE,
+    MENU_ID_TOGGLE_SPEECH, MENU_ID_TOGGLE_TOOLTIPS, MENU_ID_TOGGLE_VISIBLE, MENU_ID_TOSS_BALL,
+    MENU_ID_TOSS_TENNIS, MENU_ID_TOSS_YARN,
 };
 
 pub struct Tray {
@@ -91,7 +88,8 @@ impl Tray {
             None,
         );
         let look_item = MenuItem::with_id(MENU_ID_LOOK_AT_ME, "Look at Me!", true, None);
-        let party_item = MenuItem::with_id(MENU_ID_PARTY_MODE, "Party Mode (ball shower)", true, None);
+        let party_item =
+            MenuItem::with_id(MENU_ID_PARTY_MODE, "Party Mode (ball shower)", true, None);
         let spin_item = MenuItem::with_id(MENU_ID_SPIN_PETS, "Spin! (dizzy trick)", true, None);
         let nap_item = MenuItem::with_id(MENU_ID_NAP_TIME, "Nap Time!", true, None);
         let pause_item = CheckMenuItem::with_id(
@@ -226,7 +224,8 @@ impl Tray {
             &reset_item,
         ]);
 
-        let about_open_item = MenuItem::with_id(MENU_ID_OPEN_ABOUT, "About PawsOnScreen", true, None);
+        let about_open_item =
+            MenuItem::with_id(MENU_ID_OPEN_ABOUT, "About PawsOnScreen", true, None);
         let dev_site_item = MenuItem::with_id(
             MENU_ID_OPEN_DEV_SITE,
             format!("Credits: akrm.eu.org ({})", crate::DEV_NAME),
@@ -358,8 +357,10 @@ impl Tray {
 
     /// Refresh check marks and dynamic hotkey labels after config or world changes.
     pub fn sync(&self, config: &Config, laser_on: bool, paused: bool) {
-        self.toggle_item
-            .set_text(visibility_label(config.visible, &config.hotkeys.toggle_visible));
+        self.toggle_item.set_text(visibility_label(
+            config.visible,
+            &config.hotkeys.toggle_visible,
+        ));
         self.quick_menu_item
             .set_text(format!("Quick Menu ({})", config.hotkeys.toggle_menu));
         self.call_item
@@ -376,7 +377,8 @@ impl Tray {
         self.speech_item.set_checked(config.show_speech_bubbles);
         self.tooltips_item.set_checked(config.show_mood_tooltips);
         self.names_item.set_checked(config.show_pet_names);
-        self.autopause_item.set_checked(config.auto_pause_fullscreen);
+        self.autopause_item
+            .set_checked(config.auto_pause_fullscreen);
         for (n, item) in self.cats_items.iter().enumerate() {
             item.set_checked(n as u8 == config.cats);
         }
@@ -518,12 +520,19 @@ mod tests {
         let expected = (crate::APP_ICON_SIZE * crate::APP_ICON_SIZE * 4) as usize;
         assert_eq!(crate::APP_ICON_RGBA.len(), expected);
         // Rounded squircle: transparent corner, opaque center.
-        assert_eq!(crate::APP_ICON_RGBA[3], 0, "top-left corner should be transparent");
-        let mid =
-            ((crate::APP_ICON_SIZE / 2) * crate::APP_ICON_SIZE + (crate::APP_ICON_SIZE / 2))
-                as usize
-                * 4;
-        assert_eq!(crate::APP_ICON_RGBA[mid + 3], 255, "center should be opaque");
+        assert_eq!(
+            crate::APP_ICON_RGBA[3],
+            0,
+            "top-left corner should be transparent"
+        );
+        let mid = ((crate::APP_ICON_SIZE / 2) * crate::APP_ICON_SIZE + (crate::APP_ICON_SIZE / 2))
+            as usize
+            * 4;
+        assert_eq!(
+            crate::APP_ICON_RGBA[mid + 3],
+            255,
+            "center should be opaque"
+        );
     }
 
     #[test]

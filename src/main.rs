@@ -147,13 +147,14 @@ impl Running {
             return;
         }
         self.renderer.resize(w, h);
-        self.world
-            .resize(metrics.width as f32, metrics.height as f32, metrics.floor_y as f32);
+        self.world.resize(
+            metrics.width as f32,
+            metrics.height as f32,
+            metrics.floor_y as f32,
+        );
         self.window
             .set_outer_position(PhysicalPosition::new(metrics.origin_x, metrics.origin_y));
-        let _ = self
-            .window
-            .request_inner_size(PhysicalSize::new(w, h));
+        let _ = self.window.request_inner_size(PhysicalSize::new(w, h));
         self.last_dirty.clear();
         self.last_dirty.push(self.full_screen_rect());
         self.world.set_perches(Vec::new());
@@ -390,7 +391,8 @@ impl App {
                     run.world.set_focus_mode(self.config.focus_mode);
                     run.world.set_scale(self.config.scale);
                     run.world.show_speech_bubbles = self.config.show_speech_bubbles;
-                    run.world.sync_population(self.config.cats, self.config.dogs);
+                    run.world
+                        .sync_population(self.config.cats, self.config.dogs);
                     run.update_visibility(self.config.visible);
                     run.next_frame = Instant::now();
                 }
@@ -450,7 +452,8 @@ impl App {
                 self.config.cats = count;
                 self.save_config();
                 if let Some(run) = self.running.as_mut() {
-                    run.world.sync_population(self.config.cats, self.config.dogs);
+                    run.world
+                        .sync_population(self.config.cats, self.config.dogs);
                     run.next_frame = Instant::now();
                 }
             }
@@ -459,7 +462,8 @@ impl App {
                 self.config.dogs = count;
                 self.save_config();
                 if let Some(run) = self.running.as_mut() {
-                    run.world.sync_population(self.config.cats, self.config.dogs);
+                    run.world
+                        .sync_population(self.config.cats, self.config.dogs);
                     run.next_frame = Instant::now();
                 }
             }
@@ -616,7 +620,8 @@ impl App {
         // Windows `GetAsyncKeyState` from snatching a pet while dragging a
         // scrollbar from another app onto the pet!).
         let active_drag = run.world.dragging.is_some() || run.world.dragging_toy.is_some();
-        let mut feed_left_down = sample.left_down && (active_drag || left_press || run.world.laser_on);
+        let mut feed_left_down =
+            sample.left_down && (active_drag || left_press || run.world.laser_on);
 
         if run.quick_menu.open {
             run.quick_menu.update_hover(cursor_pos);
@@ -631,7 +636,8 @@ impl App {
             }
         } else if right_press && run.world.pet_at(cursor_pos).is_some() {
             let m = run.overlay.metrics();
-            run.quick_menu.open_at(cursor_pos, m.width, m.height, m.floor_y);
+            run.quick_menu
+                .open_at(cursor_pos, m.width, m.height, m.floor_y);
             feed_left_down = false;
         } else if right_press && run.world.remove_toy_at(cursor_pos) {
             feed_left_down = false;
@@ -913,9 +919,8 @@ impl App {
         let renderer = Renderer::new(metrics.width.max(1) as u32, metrics.height.max(1) as u32);
 
         let want_visible = self.config.visible;
-        let fullscreen_pause = want_visible
-            && self.config.auto_pause_fullscreen
-            && overlay.foreground_is_fullscreen();
+        let fullscreen_pause =
+            want_visible && self.config.auto_pause_fullscreen && overlay.foreground_is_fullscreen();
         if !want_visible || fullscreen_pause {
             overlay.set_visible(false);
         }
@@ -954,12 +959,7 @@ impl App {
             hover_pet_id: None,
             hover_time: 0.0,
             last_frame_sig: 0,
-            last_dirty: vec![Rect::new(
-                0,
-                0,
-                metrics.width.max(1),
-                metrics.height.max(1),
-            )],
+            last_dirty: vec![Rect::new(0, 0, metrics.width.max(1), metrics.height.max(1))],
             damage_scratch: Vec::with_capacity(32),
             #[cfg(target_os = "linux")]
             input_regions_scratch: Vec::with_capacity(24),

@@ -89,10 +89,50 @@ impl Particle {
 /// center (ellipse rx=9.5, ry=2.2 centred 2.4 px above the feet, 4 rows tall,
 /// solid core + mirror-symmetric checker fringe). Eliminates per-frame `sqrt()`.
 const SHADOW_CELLS: [(i32, i32); 44] = [
-    (-7, -4), (-5, -4), (-4, -4), (-3, -4), (-2, -4), (-1, -4), (0, -4), (1, -4), (2, -4), (3, -4), (4, -4), (6, -4),
-    (-8, -3), (-6, -3), (-5, -3), (-4, -3), (-3, -3), (-2, -3), (-1, -3), (0, -3), (1, -3), (2, -3), (3, -3), (4, -3), (5, -3), (7, -3),
-    (-9, -2), (-7, -2), (-5, -2), (-4, -2), (-3, -2), (-2, -2), (-1, -2), (0, -2), (1, -2), (2, -2), (3, -2), (4, -2), (6, -2), (8, -2),
-    (-4, -1), (-2, -1), (1, -1), (3, -1),
+    (-7, -4),
+    (-5, -4),
+    (-4, -4),
+    (-3, -4),
+    (-2, -4),
+    (-1, -4),
+    (0, -4),
+    (1, -4),
+    (2, -4),
+    (3, -4),
+    (4, -4),
+    (6, -4),
+    (-8, -3),
+    (-6, -3),
+    (-5, -3),
+    (-4, -3),
+    (-3, -3),
+    (-2, -3),
+    (-1, -3),
+    (0, -3),
+    (1, -3),
+    (2, -3),
+    (3, -3),
+    (4, -3),
+    (5, -3),
+    (7, -3),
+    (-9, -2),
+    (-7, -2),
+    (-5, -2),
+    (-4, -2),
+    (-3, -2),
+    (-2, -2),
+    (-1, -2),
+    (0, -2),
+    (1, -2),
+    (2, -2),
+    (3, -2),
+    (4, -2),
+    (6, -2),
+    (8, -2),
+    (-4, -1),
+    (-2, -1),
+    (1, -1),
+    (3, -1),
 ];
 
 /// Owns the framebuffer and the cosmetic particle pool.
@@ -421,7 +461,14 @@ impl Renderer {
             for toy in &world.toys {
                 if toy.alive && !toy.is_held() {
                     let dragged = world.dragging_toy == Some(toy.id);
-                    dirty.push(draw_toy(&mut canvas, toy, world.floor_y, scale, time, dragged));
+                    dirty.push(draw_toy(
+                        &mut canvas,
+                        toy,
+                        world.floor_y,
+                        scale,
+                        time,
+                        dragged,
+                    ));
                 }
             }
             for critter in &world.critters {
@@ -439,7 +486,14 @@ impl Renderer {
             for toy in &world.toys {
                 if toy.alive && toy.is_held() {
                     let dragged = world.dragging_toy == Some(toy.id);
-                    dirty.push(draw_toy(&mut canvas, toy, world.floor_y, scale, time, dragged));
+                    dirty.push(draw_toy(
+                        &mut canvas,
+                        toy,
+                        world.floor_y,
+                        scale,
+                        time,
+                        dragged,
+                    ));
                 }
             }
             if let Some(rect) = draw_laser(&mut canvas, world, scale) {
@@ -504,7 +558,13 @@ fn centered_origin(sprite: &SmallSprite, center: Vec2, scale: i32) -> (i32, i32,
     (x, y, w * scale, h * scale)
 }
 
-fn blit_centered(canvas: &mut Canvas, sprite: &SmallSprite, center: Vec2, scale: i32, flip_x: bool) -> Rect {
+fn blit_centered(
+    canvas: &mut Canvas,
+    sprite: &SmallSprite,
+    center: Vec2,
+    scale: i32,
+    flip_x: bool,
+) -> Rect {
     let (x, y, w, h) = centered_origin(sprite, center, scale);
     canvas.blit_indexed(sprite.rows, &sprite.lookup, x, y, scale.max(1), flip_x);
     Rect::new(x, y, w, h)
@@ -540,8 +600,12 @@ fn draw_pet(
     let spin_flip = pet.spin_timer > 0.0 && ((pet.spin_timer * 18.0) as i32) % 2 == 0;
     let flip_x = (pet.facing < 0) ^ spin_flip;
     canvas.blit_outlined(pattern, palette, outline_rgb, x, y, s, flip_x);
-    let mut dirty = Rect::new(x, y, size * s, size * s)
-        .union(&Rect::new(cx - (size * s) / 2, feet - size * s, size * s, size * s));
+    let mut dirty = Rect::new(x, y, size * s, size * s).union(&Rect::new(
+        cx - (size * s) / 2,
+        feet - size * s,
+        size * s,
+        size * s,
+    ));
 
     let head_top = feet - size * s;
     if let Some(bubble) = pet.speech {
@@ -595,7 +659,13 @@ fn draw_speech_bubble(
         return None;
     }
     let elapsed = (bubble.total - bubble.time_left).max(0.0);
-    let pop = if elapsed < 0.10 { -3 } else if elapsed < 0.18 { -1 } else { 0 };
+    let pop = if elapsed < 0.10 {
+        -3
+    } else if elapsed < 0.18 {
+        -1
+    } else {
+        0
+    };
     let bob = ((time * 3.8 + pet_id as f32 * 1.3).sin() * 1.0).round() as i32;
 
     let pad_x = 5;
@@ -664,7 +734,8 @@ fn pet_motion_offset(pet: &Pet, scale: i32, time: f32, ball_carried: bool) -> (i
     }
     match pet.state {
         PetState::Walk => {
-            let phase = (pet.state_time * if pet.species.is_dog() { 9.0 } else { 8.0 }) as usize % 4;
+            let phase =
+                (pet.state_time * if pet.species.is_dog() { 9.0 } else { 8.0 }) as usize % 4;
             if phase == 1 || phase == 3 {
                 (0, -s + talk_y)
             } else {
@@ -672,7 +743,8 @@ fn pet_motion_offset(pet: &Pet, scale: i32, time: f32, ball_carried: bool) -> (i
             }
         }
         PetState::Run => {
-            let phase = (pet.state_time * if pet.species.is_dog() { 14.0 } else { 12.0 }) as usize % 4;
+            let phase =
+                (pet.state_time * if pet.species.is_dog() { 14.0 } else { 12.0 }) as usize % 4;
             if phase == 1 || phase == 2 {
                 (0, -2 * s + talk_y)
             } else {
@@ -692,7 +764,11 @@ fn pet_motion_offset(pet: &Pet, scale: i32, time: f32, ball_carried: bool) -> (i
             (tense * s, talk_y)
         }
         PetState::PlayBow => {
-            let bounce = if (time * 7.0 + pet.id as f32).sin() > 0.35 { -s } else { 0 };
+            let bounce = if (time * 7.0 + pet.id as f32).sin() > 0.35 {
+                -s
+            } else {
+                0
+            };
             (0, bounce + talk_y)
         }
         PetState::Dragged => {
@@ -703,7 +779,11 @@ fn pet_motion_offset(pet: &Pet, scale: i32, time: f32, ball_carried: bool) -> (i
         PetState::Idle if pet.species.is_dog() => {
             // Excited happy dog bounce every few seconds.
             let cycle = (time * 1.4 + pet.id as f32 * 0.9) % 4.0;
-            if cycle > 3.72 { (0, -s + talk_y) } else { (0, talk_y) }
+            if cycle > 3.72 {
+                (0, -s + talk_y)
+            } else {
+                (0, talk_y)
+            }
         }
         _ => (0, talk_y),
     }
@@ -825,7 +905,8 @@ fn draw_laser(canvas: &mut Canvas, world: &World, scale: u8) -> Option<Rect> {
 fn draw_particle(canvas: &mut Canvas, particle: &Particle, scale: u8) -> Option<Rect> {
     let progress = particle.progress();
     // Fade-out is faked with a quick blink during the last fifth of the life.
-    if progress > 0.8 && ((particle.age * 22.0) as u32 + particle.variant as u32).is_multiple_of(2) {
+    if progress > 0.8 && ((particle.age * 22.0) as u32 + particle.variant as u32).is_multiple_of(2)
+    {
         return None;
     }
     let s = scale.max(1) as i32;
@@ -834,7 +915,13 @@ fn draw_particle(canvas: &mut Canvas, particle: &Particle, scale: u8) -> Option<
         ParticleKind::Heart if progress < 0.15 => 1,
         _ => 0,
     };
-    Some(blit_centered(canvas, particle.sprite(), particle.pos, s + grow, false))
+    Some(blit_centered(
+        canvas,
+        particle.sprite(),
+        particle.pos,
+        s + grow,
+        false,
+    ))
 }
 
 #[cfg(test)]
@@ -849,7 +936,9 @@ mod tests {
     fn world_with_pet(breed: usize, pos: Vec2, facing: i8) -> (World, Renderer) {
         let mut world = World::new(W as f32, H as f32, 220.0, 1, false, false, 7);
         let personality = Personality::random(Species::Cat, &mut world.rng);
-        world.pets.push(Pet::new(1, Species::Cat, breed, pos, facing, personality));
+        world
+            .pets
+            .push(Pet::new(1, Species::Cat, breed, pos, facing, personality));
         let renderer = Renderer::with_mode(W, H, PixelMode::ColorKey);
         (world, renderer)
     }
@@ -886,19 +975,29 @@ mod tests {
         ));
         let mut renderer = Renderer::with_mode(W, H, PixelMode::Alpha);
         renderer.render_world(&mut world, 0.0);
-        assert_eq!(renderer.frame()[0], 0x0000_0000, "background must be fully transparent zero");
+        assert_eq!(
+            renderer.frame()[0],
+            0x0000_0000,
+            "background must be fully transparent zero"
+        );
         let opaque = renderer
             .frame()
             .iter()
             .filter(|&&p| (p >> 24) == 0xFF)
             .count();
-        assert!(opaque > 80, "expected opaque cat pixels in Alpha mode, got {opaque}");
+        assert!(
+            opaque > 80,
+            "expected opaque cat pixels in Alpha mode, got {opaque}"
+        );
         let invalid = renderer
             .frame()
             .iter()
             .filter(|&&p| (p >> 24) == 0 && (p & 0x00FF_FFFF) != 0)
             .count();
-        assert_eq!(invalid, 0, "no pixel may have alpha=0 with non-zero RGB (black halo bug)");
+        assert_eq!(
+            invalid, 0,
+            "no pixel may have alpha=0 with non-zero RGB (black halo bug)"
+        );
     }
 
     #[test]
@@ -916,7 +1015,9 @@ mod tests {
         for y in 0..H as i32 {
             for x in 0..W as i32 {
                 let idx = (y as u32 * W + x as u32) as usize;
-                if renderer.frame()[idx] != TRANSPARENT_KEY_RGB && !rect.contains(Vec2::new(x as f32, y as f32)) {
+                if renderer.frame()[idx] != TRANSPARENT_KEY_RGB
+                    && !rect.contains(Vec2::new(x as f32, y as f32))
+                {
                     outside += 1;
                 }
             }
@@ -934,7 +1035,10 @@ mod tests {
         renderer.render_world(&mut world, 0.0);
         let left = renderer.frame();
 
-        assert_ne!(right, left, "mirrored sprite should differ for an asymmetric cat");
+        assert_ne!(
+            right, left,
+            "mirrored sprite should differ for an asymmetric cat"
+        );
         // The 32x32 cat matrix at x = 144..176 mirrors around its own width.
         let top = 220 - CAT_SPRITE_PX;
         for y in top..220 {
@@ -958,7 +1062,10 @@ mod tests {
         renderer.render_world(&mut world, 0.0);
         let with = painted_pixels(&renderer);
 
-        assert!(with > without, "emote bubble should add pixels ({without} -> {with})");
+        assert!(
+            with > without,
+            "emote bubble should add pixels ({without} -> {with})"
+        );
         // The bubble lives above the 32px cat sprite: rows 160-32-9 .. 160-32.
         let mut bubble_pixels = 0;
         for y in (160 - CAT_SPRITE_PX - 9)..(160 - CAT_SPRITE_PX) {
@@ -968,7 +1075,10 @@ mod tests {
                 }
             }
         }
-        assert!(bubble_pixels > 10, "expected bubble pixels above the head, got {bubble_pixels}");
+        assert!(
+            bubble_pixels > 10,
+            "expected bubble pixels above the head, got {bubble_pixels}"
+        );
     }
 
     #[test]
@@ -995,7 +1105,10 @@ mod tests {
         world.sync_population(2, 1); // newcomers arrive with poofs
         let mut renderer = Renderer::with_mode(W, H, PixelMode::ColorKey);
         renderer.render_world(&mut world, 1.0 / 30.0);
-        assert!(!renderer.particles().is_empty(), "poof events should spawn dust");
+        assert!(
+            !renderer.particles().is_empty(),
+            "poof events should spawn dust"
+        );
 
         // Without further simulation steps no new events arrive, so the pool drains.
         for _ in 0..140 {
@@ -1027,7 +1140,10 @@ mod tests {
         assert_eq!(renderer.frame().len(), 20_000);
         renderer.render_world(&mut world, FIXED_DT);
         assert_eq!(renderer.frame().len(), 20_000);
-        assert!(painted_pixels(&renderer) > 0, "cat should still be visible after resize");
+        assert!(
+            painted_pixels(&renderer) > 0,
+            "cat should still be visible after resize"
+        );
 
         // Zero-size requests are clamped to a 1x1 buffer.
         renderer.resize(0, 0);
@@ -1040,21 +1156,39 @@ mod tests {
         let mut world = World::new(W as f32, H as f32, 220.0, 1, false, false, 1);
         let mut renderer = Renderer::with_mode(W, H, PixelMode::ColorKey);
         renderer.render_world(&mut world, 0.0);
-        assert!(renderer.dirty_rects().is_empty(), "empty world has no dirty area");
+        assert!(
+            renderer.dirty_rects().is_empty(),
+            "empty world has no dirty area"
+        );
         assert_eq!(renderer.dirty_bounds(), None);
 
         let personality = Personality::random(Species::Cat, &mut world.rng);
-        world.pets.push(Pet::new(1, Species::Cat, 0, Vec2::new(160.0, 120.0), 1, personality));
+        world.pets.push(Pet::new(
+            1,
+            Species::Cat,
+            0,
+            Vec2::new(160.0, 120.0),
+            1,
+            personality,
+        ));
         renderer.render_world(&mut world, 0.0);
-        let dirty = renderer.dirty_bounds().expect("cat should mark a dirty rect");
+        let dirty = renderer
+            .dirty_bounds()
+            .expect("cat should mark a dirty rect");
         assert_eq!(renderer.dirty_rects().len(), 1, "one cat yields one box");
-        assert!(dirty.w <= CAT_SPRITE_PX && dirty.h <= CAT_SPRITE_PX, "dirty rect {dirty:?} should hug the sprite");
+        assert!(
+            dirty.w <= CAT_SPRITE_PX && dirty.h <= CAT_SPRITE_PX,
+            "dirty rect {dirty:?} should hug the sprite"
+        );
         assert!(dirty.contains(Vec2::new(160.0, 119.0)));
         // Everything outside the dirty rects is still the transparent key.
         for y in 0..H as i32 {
             for x in 0..W as i32 {
                 if !dirty.contains(Vec2::new(x as f32, y as f32)) {
-                    assert_eq!(renderer.frame()[(y as u32 * W + x as u32) as usize], TRANSPARENT_KEY_RGB);
+                    assert_eq!(
+                        renderer.frame()[(y as u32 * W + x as u32) as usize],
+                        TRANSPARENT_KEY_RGB
+                    );
                 }
             }
         }
@@ -1109,14 +1243,23 @@ mod tests {
         // A dog gets the same shadow treatment under its 32px sprite.
         let mut world = World::new(W as f32, H as f32, 220.0, 1, false, false, 3);
         let personality = Personality::random(Species::Dog, &mut world.rng);
-        world.pets.push(Pet::new(1, Species::Dog, 0, Vec2::new(160.0, 220.0), 1, personality));
+        world.pets.push(Pet::new(
+            1,
+            Species::Dog,
+            0,
+            Vec2::new(160.0, 220.0),
+            1,
+            personality,
+        ));
         let mut renderer = Renderer::with_mode(W, H, PixelMode::ColorKey);
         renderer.render_world(&mut world, 0.0);
         let dog_has_shadow = (216usize..220usize).any(|y| {
-            (150usize..170usize)
-                .any(|x| renderer.frame()[y * W as usize + x] == SHADOW_RGB)
+            (150usize..170usize).any(|x| renderer.frame()[y * W as usize + x] == SHADOW_RGB)
         });
-        assert!(dog_has_shadow, "expected ground shadow pixels beneath the dog");
+        assert!(
+            dog_has_shadow,
+            "expected ground shadow pixels beneath the dog"
+        );
     }
 
     #[test]
@@ -1141,7 +1284,9 @@ mod tests {
                         let left_solid = b[c - 1] != b'.';
                         let right_solid = b[c + 1] != b'.';
                         assert!(
-                            !(left_solid && right_solid && matches!(b[c - 1], b'w' | b'l' | b'b' | b'd')),
+                            !(left_solid
+                                && right_solid
+                                && matches!(b[c - 1], b'w' | b'l' | b'b' | b'd')),
                             "dog frame {fi} row {r} col {c} has an interior hole"
                         );
                     }
@@ -1152,9 +1297,17 @@ mod tests {
         let (mut world, _) = world_with_pet(2, Vec2::new(160.0, 220.0), 1);
         let mut renderer = Renderer::with_mode(W, H, PixelMode::Alpha);
         renderer.render_world(&mut world, 0.0);
-        let outline_argb = PixelMode::Alpha.opaque(sprites::pet_palette(Species::Cat, 2)[b'o' as usize]);
-        let outline_px = renderer.frame().iter().filter(|&&p| p == outline_argb).count();
-        assert!(outline_px > 120, "expected bold dark outline pixels, got {outline_px}");
+        let outline_argb =
+            PixelMode::Alpha.opaque(sprites::pet_palette(Species::Cat, 2)[b'o' as usize]);
+        let outline_px = renderer
+            .frame()
+            .iter()
+            .filter(|&&p| p == outline_argb)
+            .count();
+        assert!(
+            outline_px > 120,
+            "expected bold dark outline pixels, got {outline_px}"
+        );
     }
 
     fn pat_dog_frames() -> &'static [&'static [&'static str]; patterns::DOG_FRAME_COUNT] {
@@ -1200,6 +1353,9 @@ mod tests {
         renderer.render_world(&mut world, 0.0);
         let cream = PixelMode::Alpha.opaque(0x00FF_F8EE);
         let count = renderer.frame().iter().filter(|&&p| p == cream).count();
-        assert!(count > 40, "expected cream speech bubble pixels, got {count}");
+        assert!(
+            count > 40,
+            "expected cream speech bubble pixels, got {count}"
+        );
     }
 }

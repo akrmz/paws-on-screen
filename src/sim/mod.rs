@@ -12,6 +12,5 @@ pub use pet::{
 };
 pub use toy::{Toy, ToyKind};
 pub use world::{
-    CursorInput, CursorState, Perch, SimEvent, SimEventKind, World, FIXED_DT, MAX_BALLS,
-    MAX_TOYS,
+    CursorInput, CursorState, Perch, SimEvent, SimEventKind, World, FIXED_DT, MAX_BALLS, MAX_TOYS,
 };

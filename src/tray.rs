@@ -237,11 +237,20 @@ mod tests {
     #[test]
     fn count_and_scale_ids_are_range_checked() {
         for n in 0..=MAX_PETS_PER_SPECIES {
-            assert_eq!(parse_menu_id(&menu_id_for_cats(n)), Some(TrayAction::SetCats(n)));
-            assert_eq!(parse_menu_id(&menu_id_for_dogs(n)), Some(TrayAction::SetDogs(n)));
+            assert_eq!(
+                parse_menu_id(&menu_id_for_cats(n)),
+                Some(TrayAction::SetCats(n))
+            );
+            assert_eq!(
+                parse_menu_id(&menu_id_for_dogs(n)),
+                Some(TrayAction::SetDogs(n))
+            );
         }
         for n in MIN_SCALE..=MAX_SCALE {
-            assert_eq!(parse_menu_id(&menu_id_for_scale(n)), Some(TrayAction::SetScale(n)));
+            assert_eq!(
+                parse_menu_id(&menu_id_for_scale(n)),
+                Some(TrayAction::SetScale(n))
+            );
         }
         assert_eq!(parse_menu_id("cats-13"), None);
         assert_eq!(parse_menu_id("dogs-13"), None);

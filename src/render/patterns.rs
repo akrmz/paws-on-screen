@@ -1906,21 +1906,9 @@ pub static DOG_FRAMES: [&[&str]; DOG_FRAME_COUNT] = [
     ],
 ];
 
-pub static FLY_A: &[&str] = &[
-    "w.k.w",
-    ".wkw.",
-    "kkrkk",
-    ".wkw.",
-    "w.k.w",
-];
+pub static FLY_A: &[&str] = &["w.k.w", ".wkw.", "kkrkk", ".wkw.", "w.k.w"];
 
-pub static FLY_B: &[&str] = &[
-    ".....",
-    ".w.w.",
-    "kkrkk",
-    ".w.w.",
-    ".....",
-];
+pub static FLY_B: &[&str] = &[".....", ".w.w.", "kkrkk", ".w.w.", "....."];
 
 pub static BUTTERFLY_A: &[&str] = &[
     "aa.....aa",
@@ -1942,21 +1930,9 @@ pub static BUTTERFLY_B: &[&str] = &[
     ".........",
 ];
 
-pub static FIREFLY_A: &[&str] = &[
-    "..g..",
-    ".gkg.",
-    "gkGkg",
-    ".gkg.",
-    "..g..",
-];
+pub static FIREFLY_A: &[&str] = &["..g..", ".gkg.", "gkGkg", ".gkg.", "..g.."];
 
-pub static FIREFLY_B: &[&str] = &[
-    ".....",
-    "..g..",
-    ".gkg.",
-    "..g..",
-    ".....",
-];
+pub static FIREFLY_B: &[&str] = &[".....", "..g..", ".gkg.", "..g..", "....."];
 
 pub static YARN: &[&str] = &[
     "...ooooo...",
@@ -2093,49 +2069,15 @@ pub static EMOTE_BOLT: &[&str] = &[
 ];
 
 pub static HEART: &[&str] = &[
-    ".rr.rr.",
-    "rrrrrrr",
-    "rrprrrr",
-    "rrrrrrr",
-    ".rrrrr.",
-    "..rrr..",
-    "...r...",
+    ".rr.rr.", "rrrrrrr", "rrprrrr", "rrrrrrr", ".rrrrr.", "..rrr..", "...r...",
 ];
 
-pub static DUST_A: &[&str] = &[
-    "..l..",
-    ".lwl.",
-    "lwwwl",
-    ".lwl.",
-    "..w..",
-];
+pub static DUST_A: &[&str] = &["..l..", ".lwl.", "lwwwl", ".lwl.", "..w.."];
 
-pub static DUST_B: &[&str] = &[
-    "l...l",
-    "..w..",
-    ".www.",
-    "..w..",
-    "l...l",
-];
+pub static DUST_B: &[&str] = &["l...l", "..w..", ".www.", "..w..", "l...l"];
 
-pub static SPARKLE: &[&str] = &[
-    "..y..",
-    "..y..",
-    "yywyy",
-    "..y..",
-    "..y..",
-];
+pub static SPARKLE: &[&str] = &["..y..", "..y..", "yywyy", "..y..", "..y.."];
 
-pub static CRUMB: &[&str] = &[
-    ".d.",
-    "ddd",
-    ".d.",
-];
+pub static CRUMB: &[&str] = &[".d.", "ddd", ".d."];
 
-pub static Z_PARTICLE: &[&str] = &[
-    "zzzzz",
-    "...z.",
-    "..z..",
-    ".z...",
-    "zzzzz",
-];
+pub static Z_PARTICLE: &[&str] = &["zzzzz", "...z.", "..z..", ".z...", "zzzzz"];

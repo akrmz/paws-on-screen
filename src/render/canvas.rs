@@ -68,7 +68,10 @@ impl<'a> Canvas<'a> {
         if rect.h > 2 {
             self.fill_rect(Rect::new(rect.x, rect.y + 1, 1, rect.h - 2), color);
             if rect.w > 1 {
-                self.fill_rect(Rect::new(rect.right() - 1, rect.y + 1, 1, rect.h - 2), color);
+                self.fill_rect(
+                    Rect::new(rect.right() - 1, rect.y + 1, 1, rect.h - 2),
+                    color,
+                );
             }
         }
     }

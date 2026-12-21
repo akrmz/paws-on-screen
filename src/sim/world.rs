@@ -5,7 +5,7 @@
 use crate::math::{Rng, Vec2};
 use crate::sim::critter::{Critter, CritterKind, MAX_CRITTERS};
 use crate::sim::pet::{
-    random_quip, Emote, JumpArc, Personality, Pet, PetState, SpeechContext, Species, Surface,
+    random_quip, Emote, JumpArc, Personality, Pet, PetState, Species, SpeechContext, Surface,
     GRAVITY, LAND_SQUASH_TIME, STRETCH_TIME,
 };
 use crate::sim::toy::{Toy, ToyKind};
@@ -442,12 +442,23 @@ impl World {
         self.pets[idx] = pet;
         self.total_pats = self.total_pats.saturating_add(1);
         self.dragging = self.dragging.filter(|&id| id != pet_id);
-        self.emit(SimEventKind::Hearts { count: if is_combo { 6 } else { 3 } }, center);
+        self.emit(
+            SimEventKind::Hearts {
+                count: if is_combo { 6 } else { 3 },
+            },
+            center,
+        );
         self.emit(SimEventKind::Sparkle, center);
         if is_combo {
             self.emit(SimEventKind::Dust { count: 4 }, start);
-            self.emit(SimEventKind::Sparkle, center + Vec2::new(-10.0 * s, -8.0 * s));
-            self.emit(SimEventKind::Sparkle, center + Vec2::new(10.0 * s, -8.0 * s));
+            self.emit(
+                SimEventKind::Sparkle,
+                center + Vec2::new(-10.0 * s, -8.0 * s),
+            );
+            self.emit(
+                SimEventKind::Sparkle,
+                center + Vec2::new(10.0 * s, -8.0 * s),
+            );
         }
         true
     }
@@ -478,7 +489,9 @@ impl World {
             if pet.state == PetState::Sleep {
                 pet.stretch_timer = STRETCH_TIME * 0.6;
             }
-            let tx = self.rng.range(48.0 * s, (self.width - 48.0 * s).max(49.0 * s));
+            let tx = self
+                .rng
+                .range(48.0 * s, (self.width - 48.0 * s).max(49.0 * s));
             pet.target = Some(Vec2::new(tx, self.floor_y));
             pet.set_facing_from_dx(tx - pet.pos.x);
             pet.go(PetState::Run, self.rng.range(2.8, 4.5));
@@ -639,9 +652,16 @@ impl World {
             } else {
                 self.width + 4.0 * s
             };
-            (Vec2::new(x, self.floor_y), -side as i8, self.rng.range(1.2, 2.0), side as i8)
+            (
+                Vec2::new(x, self.floor_y),
+                -side as i8,
+                self.rng.range(1.2, 2.0),
+                side as i8,
+            )
         } else {
-            let x = self.rng.range(margin, (self.width - margin).max(margin + 1.0));
+            let x = self
+                .rng
+                .range(margin, (self.width - margin).max(margin + 1.0));
             let facing = if self.rng.chance(0.5) { 1 } else { -1 };
             (Vec2::new(x, self.floor_y), facing, 0.0, 0)
         };
@@ -779,7 +799,11 @@ impl World {
 
     fn trim_balls(&mut self) {
         while self.toys.iter().filter(|t| t.is_ball()).count() >= MAX_BALLS {
-            let Some(idx) = self.toys.iter().position(|t| t.is_ball() && t.held_by.is_none()) else {
+            let Some(idx) = self
+                .toys
+                .iter()
+                .position(|t| t.is_ball() && t.held_by.is_none())
+            else {
                 break;
             };
             let toy = self.toys.remove(idx);
@@ -798,10 +822,14 @@ impl World {
         self.trim_balls();
         let s = self.scale_f();
         let pos = self.ball_origin(at);
-        let vel = Vec2::new(self.rng.range(-170.0, 170.0), self.rng.range(-430.0, -280.0));
+        let vel = Vec2::new(
+            self.rng.range(-170.0, 170.0),
+            self.rng.range(-430.0, -280.0),
+        );
         let id = self.next_toy_id;
         self.next_toy_id += 1;
-        self.toys.push(Toy::new_ball(id, ToyKind::Yarn, pos, vel, s as u8));
+        self.toys
+            .push(Toy::new_ball(id, ToyKind::Yarn, pos, vel, s as u8));
         self.emit(SimEventKind::Sparkle, pos);
     }
 
@@ -812,10 +840,14 @@ impl World {
         self.trim_balls();
         let s = self.scale_f();
         let pos = self.ball_origin(at);
-        let vel = Vec2::new(self.rng.range(-190.0, 190.0), self.rng.range(-450.0, -300.0));
+        let vel = Vec2::new(
+            self.rng.range(-190.0, 190.0),
+            self.rng.range(-450.0, -300.0),
+        );
         let id = self.next_toy_id;
         self.next_toy_id += 1;
-        self.toys.push(Toy::new_ball(id, ToyKind::Tennis, pos, vel, s as u8));
+        self.toys
+            .push(Toy::new_ball(id, ToyKind::Tennis, pos, vel, s as u8));
         self.emit(SimEventKind::Sparkle, pos);
     }
 
@@ -927,7 +959,11 @@ impl World {
         if self.laser_on || !self.critters.is_empty() || self.dragging_toy.is_some() {
             return false;
         }
-        if self.toys.iter().any(|t| t.alive && (t.vel.length() > 2.0 || t.held_by.is_some())) {
+        if self
+            .toys
+            .iter()
+            .any(|t| t.alive && (t.vel.length() > 2.0 || t.held_by.is_some()))
+        {
             return false;
         }
         self.pets.iter().all(|p| {
@@ -941,7 +977,10 @@ impl World {
     }
 
     pub fn sleeping_pet_count(&self) -> usize {
-        self.pets.iter().filter(|p| p.state == PetState::Sleep).count()
+        self.pets
+            .iter()
+            .filter(|p| p.state == PetState::Sleep)
+            .count()
     }
 
     // ---------------------------------------------------------------------
@@ -1065,7 +1104,10 @@ impl World {
                         pet.show_emote(Emote::Question, 1.4);
                     } else if let Some(p) = perch {
                         pet.pos.y = p.y;
-                        pet.pos.x = pet.pos.x.clamp(p.x0 + 6.0 * s, (p.x1 - 6.0 * s).max(p.x0 + 6.0 * s));
+                        pet.pos.x = pet
+                            .pos
+                            .x
+                            .clamp(p.x0 + 6.0 * s, (p.x1 - 6.0 * s).max(p.x0 + 6.0 * s));
                     }
                 }
                 Surface::Floor => {
@@ -1112,7 +1154,10 @@ impl World {
             let r = self.toys[tidx].radius;
             let new_pos = Vec2::new(
                 self.cursor.pos.x.clamp(r, (self.width - r).max(r)),
-                self.cursor.pos.y.clamp(r + 12.0, (self.floor_y - r).max(r + 12.0)),
+                self.cursor
+                    .pos
+                    .y
+                    .clamp(r + 12.0, (self.floor_y - r).max(r + 12.0)),
             );
             let dx = new_pos.x - self.toys[tidx].pos.x;
             let toy = &mut self.toys[tidx];
@@ -1280,11 +1325,7 @@ impl World {
         let mut best_y = self.floor_y;
         let mut best = Surface::Floor;
         for p in &self.perches {
-            if x >= p.x0 - 2.0 * s
-                && x <= p.x1 + 2.0 * s
-                && p.y >= from_y - 1.0
-                && p.y < best_y
-            {
+            if x >= p.x0 - 2.0 * s && x <= p.x1 + 2.0 * s && p.y >= from_y - 1.0 && p.y < best_y {
                 best_y = p.y;
                 best = Surface::Perch(p.hwnd);
             }
@@ -1356,28 +1397,41 @@ impl World {
                     let side = if self.rng.chance(0.5) { -1.0 } else { 1.0 };
                     Vec2::new(
                         if side < 0.0 { 20.0 } else { self.width - 20.0 },
-                        self.rng.range(self.height * 0.16, (self.floor_y - 70.0 * s).max(self.height * 0.2)),
+                        self.rng.range(
+                            self.height * 0.16,
+                            (self.floor_y - 70.0 * s).max(self.height * 0.2),
+                        ),
                     )
                 } else {
                     Vec2::new(
                         self.rng.range(40.0, (self.width - 40.0).max(41.0)),
-                        self.rng.range(self.height * 0.16, (self.floor_y - 90.0 * s).max(self.height * 0.2)),
+                        self.rng.range(
+                            self.height * 0.16,
+                            (self.floor_y - 90.0 * s).max(self.height * 0.2),
+                        ),
                     )
                 }
             }
             CritterKind::Butterfly => Vec2::new(
                 self.rng.range(40.0, (self.width - 40.0).max(41.0)),
-                self.rng.range(self.height * 0.14, (self.floor_y - 140.0 * s).max(self.height * 0.2)),
+                self.rng.range(
+                    self.height * 0.14,
+                    (self.floor_y - 140.0 * s).max(self.height * 0.2),
+                ),
             ),
             CritterKind::Firefly => Vec2::new(
                 self.rng.range(40.0, (self.width - 40.0).max(41.0)),
-                self.rng.range(self.height * 0.35, (self.floor_y - 50.0 * s).max(self.height * 0.4)),
+                self.rng.range(
+                    self.height * 0.35,
+                    (self.floor_y - 50.0 * s).max(self.height * 0.4),
+                ),
             ),
         };
         let id = self.next_critter_id;
         self.next_critter_id += 1;
         let limit = Vec2::new(self.width, self.floor_y - 6.0);
-        self.critters.push(Critter::new(id, kind, pos, limit, &mut self.rng));
+        self.critters
+            .push(Critter::new(id, kind, pos, limit, &mut self.rng));
     }
 
     fn update_critters(&mut self, dt: f32) {
@@ -1541,18 +1595,16 @@ impl World {
         // Subtle cursor tracking: turn toward a nearby moving cursor when calm.
         let cursor_recent = self.cursor.inside && self.cursor.idle_time < 1.4;
         let dx_cursor = self.cursor.pos.x - pet.pos.x;
-        pet.head_turn = if cursor_recent
-            && dx_cursor.abs() > 8.0
-            && dx_cursor.abs() < 250.0 + 50.0 * s
-        {
-            if dx_cursor > 0.0 {
-                1
+        pet.head_turn =
+            if cursor_recent && dx_cursor.abs() > 8.0 && dx_cursor.abs() < 250.0 + 50.0 * s {
+                if dx_cursor > 0.0 {
+                    1
+                } else {
+                    -1
+                }
             } else {
-                -1
-            }
-        } else {
-            0
-        };
+                0
+            };
         if cursor_recent
             && pet.state.is_calm()
             && (dx_cursor * pet.facing as f32) < -26.0 * s
@@ -1568,8 +1620,15 @@ impl World {
                 pet.peek_timer = 0.0;
                 let side = pet.peek_side;
                 pet.peek_side = 0;
-                let end_x = if side < 0 { 27.0 * s } else { self.width - 27.0 * s };
-                let end = Vec2::new(end_x.clamp(27.0 * s, (self.width - 27.0 * s).max(27.0 * s)), self.floor_y);
+                let end_x = if side < 0 {
+                    27.0 * s
+                } else {
+                    self.width - 27.0 * s
+                };
+                let end = Vec2::new(
+                    end_x.clamp(27.0 * s, (self.width - 27.0 * s).max(27.0 * s)),
+                    self.floor_y,
+                );
                 let apex = self.floor_y - pet.sprite_size() * s;
                 self.start_jump_arc(pet, end, Surface::Floor, apex, 0.55);
                 pet.show_emote(Emote::Heart, 0.9);
@@ -1670,7 +1729,11 @@ impl World {
             }
             if pet.state.is_calm() {
                 pet.set_facing_from_dx(self.cursor.pos.x - pet.pos.x);
-                pet.head_turn = if self.cursor.pos.x >= pet.pos.x { 1 } else { -1 };
+                pet.head_turn = if self.cursor.pos.x >= pet.pos.x {
+                    1
+                } else {
+                    -1
+                };
             }
         }
 
@@ -1727,7 +1790,10 @@ impl World {
             Surface::Perch(id) => {
                 if let Some(p) = self.perches.iter().find(|p| p.hwnd == id) {
                     pet.pos.y = p.y;
-                    pet.pos.x = pet.pos.x.clamp(p.x0 + 8.0 * s, (p.x1 - 8.0 * s).max(p.x0 + 8.0 * s));
+                    pet.pos.x = pet
+                        .pos
+                        .x
+                        .clamp(p.x0 + 8.0 * s, (p.x1 - 8.0 * s).max(p.x0 + 8.0 * s));
                 }
             }
             Surface::Air => {}
@@ -1800,8 +1866,7 @@ impl World {
             pet.show_emote(Emote::Zzz, 1.5);
             self.emit(
                 SimEventKind::Zzz,
-                pet.pos
-                    + Vec2::new(pet.facing as f32 * 9.0 * s, -(pet.sprite_size() + 2.0) * s),
+                pet.pos + Vec2::new(pet.facing as f32 * 9.0 * s, -(pet.sprite_size() + 2.0) * s),
             );
         }
     }
@@ -1910,7 +1975,9 @@ impl World {
             && pet.state != PetState::Petted
             && pet.state != PetState::Eat
         {
-            let tx = target.x.clamp(36.0 * s, (self.width - 36.0 * s).max(36.0 * s));
+            let tx = target
+                .x
+                .clamp(36.0 * s, (self.width - 36.0 * s).max(36.0 * s));
             pet.target = None;
             pet.target_pet = None;
             pet.target_toy = None;
@@ -1986,7 +2053,10 @@ impl World {
             }
             Surface::Perch(id) => {
                 if let Some(p) = self.perches.iter().find(|p| p.hwnd == id) {
-                    pet.pos.x = pet.pos.x.clamp(p.x0 + 8.0 * s, (p.x1 - 8.0 * s).max(p.x0 + 8.0 * s));
+                    pet.pos.x = pet
+                        .pos
+                        .x
+                        .clamp(p.x0 + 8.0 * s, (p.x1 - 8.0 * s).max(p.x0 + 8.0 * s));
                 }
             }
         }
@@ -1998,7 +2068,10 @@ impl World {
 
     /// React immediately to toys/treats when idle, sitting, or walking.
     fn maybe_take_opportunity(&mut self, pet: &mut Pet) -> bool {
-        if self.focus_mode || (self.laser_on && pet.species.is_cat()) || self.dragging == Some(pet.id) {
+        if self.focus_mode
+            || (self.laser_on && pet.species.is_cat())
+            || self.dragging == Some(pet.id)
+        {
             return false;
         }
         let s = self.scale_f();
@@ -2018,15 +2091,22 @@ impl World {
             pet.target_pet = None;
             pet.target_critter = None;
             pet.go(PetState::Run, 5.5);
-            pet.show_emote(if pet.species.is_cat() { Emote::Fish } else { Emote::Paw }, 1.2);
+            pet.show_emote(
+                if pet.species.is_cat() {
+                    Emote::Fish
+                } else {
+                    Emote::Paw
+                },
+                1.2,
+            );
             return true;
         }
 
         // Dogs fetch tennis balls wherever they are.
         if pet.species.is_dog() {
-            if let Some((id, _pos, _dist)) = self.nearest_toy(pet, |t| {
-                t.alive && !t.is_held() && t.kind.is_tennis()
-            }) {
+            if let Some((id, _pos, _dist)) =
+                self.nearest_toy(pet, |t| t.alive && !t.is_held() && t.kind.is_tennis())
+            {
                 pet.target_toy = Some(id);
                 pet.target = None;
                 pet.target_pet = None;
@@ -2040,9 +2120,9 @@ impl World {
         // Cats bat at yarn within a playful radius.
         if pet.species.is_cat() && pet.bat_cooldown <= 0.0 {
             let radius = 300.0 + 40.0 * s;
-            if let Some((id, pos, dist)) = self.nearest_toy(pet, |t| {
-                t.alive && !t.is_held() && t.kind.is_yarn()
-            }) {
+            if let Some((id, pos, dist)) =
+                self.nearest_toy(pet, |t| t.alive && !t.is_held() && t.kind.is_yarn())
+            {
                 if dist <= radius {
                     pet.target_toy = Some(id);
                     pet.target = Some(pos);
@@ -2145,12 +2225,9 @@ impl World {
                     return;
                 }
             }
-        } else if let Some((cid, pos, _kind)) = self.nearest_critter(
-            pet,
-            |k| k == CritterKind::Butterfly,
-            430.0 + 50.0 * s,
-            None,
-        ) {
+        } else if let Some((cid, pos, _kind)) =
+            self.nearest_critter(pet, |k| k == CritterKind::Butterfly, 430.0 + 50.0 * s, None)
+        {
             if self.rng.chance(0.68) {
                 pet.target_critter = Some(cid);
                 pet.target = Some(pos);
@@ -2368,7 +2445,11 @@ impl World {
                 return;
             }
         } else if let Some(tid) = pet.target_toy {
-            if let Some(t) = self.toys.iter().find(|t| t.id == tid && t.alive && !t.is_held()) {
+            if let Some(t) = self
+                .toys
+                .iter()
+                .find(|t| t.id == tid && t.alive && !t.is_held())
+            {
                 pet.target = Some(t.pos);
             } else {
                 pet.target_toy = None;
@@ -2449,7 +2530,11 @@ impl World {
 
         // Chase a critter (cat -> fly/firefly, dog -> butterfly).
         if let Some(cid) = pet.target_critter {
-            let critter = self.critters.iter().find(|c| c.id == cid && c.alive).cloned();
+            let critter = self
+                .critters
+                .iter()
+                .find(|c| c.id == cid && c.alive)
+                .cloned();
             let Some(c) = critter else {
                 pet.target_critter = None;
                 pet.target = None;
@@ -2488,7 +2573,10 @@ impl World {
         if pet.carried_toy.is_some() {
             let s = self.scale_f();
             let target_x = if self.cursor.inside {
-                self.cursor.pos.x.clamp(36.0 * s, (self.width - 36.0 * s).max(36.0 * s))
+                self.cursor
+                    .pos
+                    .x
+                    .clamp(36.0 * s, (self.width - 36.0 * s).max(36.0 * s))
             } else {
                 pet.pos.x
             };
@@ -2526,7 +2614,10 @@ impl World {
             if same_surface
                 && dx.abs() < 30.0 * s
                 && pet.state_time > 0.18
-                && matches!(other_state, PetState::Run | PetState::Walk | PetState::Idle | PetState::Sit)
+                && matches!(
+                    other_state,
+                    PetState::Run | PetState::Walk | PetState::Idle | PetState::Sit
+                )
             {
                 self.start_pounce(pet, other_center);
                 return;
@@ -2606,7 +2697,10 @@ impl World {
 
         // Any pet on a perch hops down to reach a floor toy.
         if matches!(pet.surface, Surface::Perch(_)) && !pet.is_airborne() {
-            let tx = toy.pos.x.clamp(36.0 * s, (self.width - 36.0 * s).max(36.0 * s));
+            let tx = toy
+                .pos
+                .x
+                .clamp(36.0 * s, (self.width - 36.0 * s).max(36.0 * s));
             self.start_jump_arc(
                 pet,
                 Vec2::new(tx, self.floor_y),
@@ -2633,7 +2727,8 @@ impl World {
             pet.pos.x += dx.signum() * step;
             self.clamp_pet_x(pet);
             let center = pet.body_center(self.pet_scale);
-            if dx.abs() <= 18.0 * s + toy.radius && (toy.pos.y - (self.floor_y - toy.radius)).abs() < 12.0 * s
+            if dx.abs() <= 18.0 * s + toy.radius
+                && (toy.pos.y - (self.floor_y - toy.radius)).abs() < 12.0 * s
                 || center.distance(toy.pos) <= 20.0 * s + toy.radius
             {
                 if let Some(t) = self.toys.iter_mut().find(|t| t.id == tid) {
@@ -2643,11 +2738,21 @@ impl World {
                 pet.target = None;
                 pet.go(PetState::Eat, 2.2);
                 pet.emit_timer = 0.25;
-                pet.show_emote(if pet.species.is_cat() { Emote::Fish } else { Emote::Paw }, 1.8);
+                pet.show_emote(
+                    if pet.species.is_cat() {
+                        Emote::Fish
+                    } else {
+                        Emote::Paw
+                    },
+                    1.8,
+                );
                 self.say_pet(pet, SpeechContext::TreatYum, 1.9, false);
                 self.emit(
                     SimEventKind::Crumbs { count: 4 },
-                    Vec2::new(pet.pos.x + pet.facing as f32 * 8.0 * s, self.floor_y - 4.0 * s),
+                    Vec2::new(
+                        pet.pos.x + pet.facing as f32 * 8.0 * s,
+                        self.floor_y - 4.0 * s,
+                    ),
                 );
                 self.emit(
                     SimEventKind::Hearts { count: 1 },
@@ -2762,7 +2867,10 @@ impl World {
             if center.distance(toy.pos) <= 27.0 * s + toy.radius {
                 // Bat the yarn ball and hop after it.
                 let dir = (toy.pos - center).normalized_or(Vec2::new(pet.facing as f32, -0.4));
-                let push = Vec2::new(dir.x * 235.0 + self.rng.range(-30.0, 30.0), -155.0 - self.rng.range(0.0, 45.0));
+                let push = Vec2::new(
+                    dir.x * 235.0 + self.rng.range(-30.0, 30.0),
+                    -155.0 - self.rng.range(0.0, 45.0),
+                );
                 if let Some(t) = self.toys.iter_mut().find(|t| t.id == tid) {
                     t.impulse(push);
                     t.was_airborne = true;
@@ -2772,7 +2880,10 @@ impl World {
                 self.emit(SimEventKind::Sparkle, toy.pos);
                 self.emit(SimEventKind::Dust { count: 2 }, toy.pos);
                 pet.target_toy = Some(tid);
-                let goal = Vec2::new(toy.pos.x + dir.x * 34.0, toy.pos.y - pet.species.body_height() * s);
+                let goal = Vec2::new(
+                    toy.pos.x + dir.x * 34.0,
+                    toy.pos.y - pet.species.body_height() * s,
+                );
                 self.start_pounce(pet, goal);
                 return true;
             }
@@ -2794,7 +2905,10 @@ impl World {
         };
         let pet_center = pet.body_center(self.pet_scale);
         let target_x = if self.cursor.inside {
-            self.cursor.pos.x.clamp(30.0 * s, (self.width - 30.0 * s).max(30.0 * s))
+            self.cursor
+                .pos
+                .x
+                .clamp(30.0 * s, (self.width - 30.0 * s).max(30.0 * s))
         } else {
             pet.pos.x
         };
@@ -2811,7 +2925,10 @@ impl World {
         pet.target = None;
         pet.go(PetState::Sit, 1.6);
         pet.show_emote(Emote::Heart, 1.6);
-        self.emit(SimEventKind::Hearts { count: 2 }, pet_center + Vec2::new(0.0, -16.0 * s));
+        self.emit(
+            SimEventKind::Hearts { count: 2 },
+            pet_center + Vec2::new(0.0, -16.0 * s),
+        );
     }
 
     // ---------------------------------------------------------------------
@@ -2849,7 +2966,10 @@ impl World {
         if pet.vel.x.abs() > 2.0 {
             pet.set_facing_from_dx(pet.vel.x);
         }
-        pet.pos.x = pet.pos.x.clamp(8.0 * s, (self.width - 8.0 * s).max(8.0 * s));
+        pet.pos.x = pet
+            .pos
+            .x
+            .clamp(8.0 * s, (self.width - 8.0 * s).max(8.0 * s));
 
         let (land_y, landing) = self.landing_surface_below(pet.pos.x, prev_y);
         if pet.pos.y >= land_y {
@@ -3014,7 +3134,10 @@ impl World {
 
         // 3. Yarn bat: keep chasing the ball if it still exists.
         if let Some(tid) = pet.target_toy {
-            let still_exists = self.toys.iter().any(|t| t.id == tid && t.alive && !t.is_held());
+            let still_exists = self
+                .toys
+                .iter()
+                .any(|t| t.id == tid && t.alive && !t.is_held());
             if !still_exists {
                 pet.target_toy = None;
             }
@@ -3192,16 +3315,30 @@ impl World {
         // Re-validate, because an earlier action this tick may have changed them.
         let (a_ok, b_ok) = match action.kind {
             SocialKind::SharedNap => (
-                matches!(self.pets[i].state, PetState::Idle | PetState::Sit | PetState::Walk)
-                    && matches!(self.pets[j].state, PetState::Idle | PetState::Sit | PetState::Walk),
+                matches!(
+                    self.pets[i].state,
+                    PetState::Idle | PetState::Sit | PetState::Walk
+                ) && matches!(
+                    self.pets[j].state,
+                    PetState::Idle | PetState::Sit | PetState::Walk
+                ),
                 self.pets[i].surface == self.pets[j].surface,
             ),
             SocialKind::CatTag | SocialKind::DogInvite | SocialKind::Groom => (
-                matches!(self.pets[i].state, PetState::Idle | PetState::Sit | PetState::Walk),
-                matches!(self.pets[j].state, PetState::Idle | PetState::Sit | PetState::Walk),
+                matches!(
+                    self.pets[i].state,
+                    PetState::Idle | PetState::Sit | PetState::Walk
+                ),
+                matches!(
+                    self.pets[j].state,
+                    PetState::Idle | PetState::Sit | PetState::Walk
+                ),
             ),
             SocialKind::DogBounce => (
-                matches!(self.pets[i].state, PetState::Idle | PetState::Sit | PetState::Walk),
+                matches!(
+                    self.pets[i].state,
+                    PetState::Idle | PetState::Sit | PetState::Walk
+                ),
                 self.pets[j].state == PetState::Sleep,
             ),
         };
@@ -3279,7 +3416,8 @@ impl World {
                     true
                 } else {
                     let sleepiness = self.pets[j].personality.sleepiness;
-                    self.rng.chance((0.72 - sleepiness * 0.35).clamp(0.25, 0.85))
+                    self.rng
+                        .chance((0.72 - sleepiness * 0.35).clamp(0.25, 0.85))
                 };
                 let a_pos = self.pets[i].pos;
                 let b_pos = self.pets[j].pos;
@@ -3348,9 +3486,14 @@ impl World {
             }
             SocialKind::DogBounce => {
                 let b_pos = self.pets[j].pos;
-                let side = if self.pets[i].pos.x <= b_pos.x { -1.0 } else { 1.0 };
+                let side = if self.pets[i].pos.x <= b_pos.x {
+                    -1.0
+                } else {
+                    1.0
+                };
                 let target = Vec2::new(
-                    (b_pos.x + side * 44.0 * s).clamp(20.0 * s, (self.width - 20.0 * s).max(20.0 * s)),
+                    (b_pos.x + side * 44.0 * s)
+                        .clamp(20.0 * s, (self.width - 20.0 * s).max(20.0 * s)),
                     b_pos.y - 6.0 * s,
                 );
                 let mut a = self.pets[i].clone();
@@ -3474,7 +3617,13 @@ mod tests {
         assert_eq!(w.pets.iter().filter(|p| p.species.is_cat()).count(), 2);
         assert_eq!(w.pets.iter().filter(|p| p.species.is_dog()).count(), 1);
         let events = w.drain_events();
-        assert_eq!(events.iter().filter(|e| e.kind == SimEventKind::Poof).count(), 3);
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| e.kind == SimEventKind::Poof)
+                .count(),
+            3
+        );
 
         // Breed variety: cats should not all share the same palette index with this seed.
         w.sync_population(5, 3);
@@ -3490,7 +3639,13 @@ mod tests {
         w.sync_population(0, 0);
         assert!(w.pets.is_empty());
         let events = w.drain_events();
-        assert!(events.iter().filter(|e| e.kind == SimEventKind::Poof).count() >= 8);
+        assert!(
+            events
+                .iter()
+                .filter(|e| e.kind == SimEventKind::Poof)
+                .count()
+                >= 8
+        );
     }
 
     #[test]
@@ -3514,7 +3669,10 @@ mod tests {
         assert!(!w.wants_pointer_capture(Vec2::new(600.0, 100.0)));
 
         w.laser_on = true;
-        assert!(!w.wants_pointer_capture(center), "laser mode never captures clicks");
+        assert!(
+            !w.wants_pointer_capture(center),
+            "laser mode never captures clicks"
+        );
         w.laser_on = false;
 
         w.toss_yarn(center);
@@ -3548,16 +3706,28 @@ mod tests {
         run_for(&mut w, 0.2, cursor_at(center.x, center.y, true));
         let offset = w.pets[0].drag_offset;
         let target_cursor = Vec2::new(460.0, 180.0);
-        run_for(&mut w, 0.35, cursor_at(target_cursor.x, target_cursor.y, true));
+        run_for(
+            &mut w,
+            0.35,
+            cursor_at(target_cursor.x, target_cursor.y, true),
+        );
         assert!((w.pets[0].pos.x - (target_cursor.x + offset.x)).abs() < 4.0);
         w.update(FIXED_DT, cursor_at(target_cursor.x, target_cursor.y, false));
         assert_eq!(w.dragging, None);
         assert_eq!(w.pets[0].state, PetState::Fall);
 
         // Let gravity do its thing.
-        run_for(&mut w, 1.5, cursor_at(target_cursor.x, target_cursor.y, false));
+        run_for(
+            &mut w,
+            1.5,
+            cursor_at(target_cursor.x, target_cursor.y, false),
+        );
         let cat = &w.pets[0];
-        assert_eq!(cat.surface, Surface::Perch(42), "cat should land on the window top");
+        assert_eq!(
+            cat.surface,
+            Surface::Perch(42),
+            "cat should land on the window top"
+        );
         assert!((cat.pos.y - 300.0).abs() < 0.01);
         assert!(cat.pos.x >= 300.0 && cat.pos.x <= 640.0);
     }
@@ -3629,10 +3799,7 @@ mod tests {
             cat.state_duration = 30.0;
             cat.next_think = 100.0;
         }
-        w.set_perches(vec![Perch {
-            y: 250.0,
-            ..perch
-        }]);
+        w.set_perches(vec![Perch { y: 250.0, ..perch }]);
         w.update(FIXED_DT, CursorInput::hidden());
         assert_eq!(w.pets[0].state, PetState::Fall);
         run_for(&mut w, 1.5, CursorInput::hidden());
@@ -3657,7 +3824,11 @@ mod tests {
         for i in 0..40 {
             // Gentle 48 px/s horizontal stroke, bouncing smoothly inside the body.
             let phase = (i as f32 * 0.8) % 32.0;
-            let offset = if phase < 16.0 { -8.0 + phase } else { 24.0 - phase };
+            let offset = if phase < 16.0 {
+                -8.0 + phase
+            } else {
+                24.0 - phase
+            };
             let p = Vec2::new(center.x + offset, center.y);
             w.update(FIXED_DT, cursor_at(p.x, p.y, false));
             if w.pets[0].state == PetState::Petted {
@@ -3670,7 +3841,9 @@ mod tests {
         run_for(&mut w, 0.8, cursor_at(center.x, center.y, false));
         let events = w.drain_events();
         assert!(
-            events.iter().any(|e| matches!(e.kind, SimEventKind::Hearts { .. })),
+            events
+                .iter()
+                .any(|e| matches!(e.kind, SimEventKind::Hearts { .. })),
             "petting should emit floating hearts"
         );
     }
@@ -3690,7 +3863,11 @@ mod tests {
         let mut saw_pounce = false;
         for i in 0..120 {
             // Fast wiggle: 68px per frame (~4000px/s), flipping sides every frame.
-            let x = if i % 2 == 0 { center.x - 34.0 } else { center.x + 34.0 };
+            let x = if i % 2 == 0 {
+                center.x - 34.0
+            } else {
+                center.x + 34.0
+            };
             w.update(FIXED_DT, cursor_at(x, center.y, false));
             if w.pets[0].state == PetState::Stalk {
                 saw_stalk = true;
@@ -3728,7 +3905,10 @@ mod tests {
         }
         assert!(saw_run, "cat should sprint after the laser");
         assert!(saw_pounce, "cat should pounce at the laser");
-        assert!(w.pets[0].pos.x > 480.0, "cat should have chased toward the dot");
+        assert!(
+            w.pets[0].pos.x > 480.0,
+            "cat should have chased toward the dot"
+        );
         w.toggle_laser();
         assert!(!w.laser_on);
     }
@@ -3745,9 +3925,15 @@ mod tests {
         assert!(w.toys.is_empty());
         assert!(!w.laser_on);
         run_for(&mut w, 1.0, CursorInput::hidden());
-        assert!(w.pets.iter().all(|p| p.state == PetState::Sleep), "everyone should nap in focus mode");
+        assert!(
+            w.pets.iter().all(|p| p.state == PetState::Sleep),
+            "everyone should nap in focus mode"
+        );
         run_for(&mut w, 8.0, CursorInput::hidden());
-        assert!(w.critters.is_empty(), "no critters should spawn in focus mode");
+        assert!(
+            w.critters.is_empty(),
+            "no critters should spawn in focus mode"
+        );
         assert!(w.toys.is_empty());
         assert!(w.is_quiet());
 
@@ -3777,7 +3963,11 @@ mod tests {
         }
         assert!(saw_eat, "cat should scamper over and eat the fish treat");
         assert!(w.toys.is_empty(), "treat should be consumed");
-        assert_eq!(w.pets[0].state, PetState::Sleep, "a treat makes pets extra cozy");
+        assert_eq!(
+            w.pets[0].state,
+            PetState::Sleep,
+            "a treat makes pets extra cozy"
+        );
     }
 
     #[test]
@@ -3801,7 +3991,11 @@ mod tests {
         }
         assert!(saw_bat, "cat should reach and bat the yarn ball");
         let ball = &w.toys[0];
-        assert!(ball.vel.length() > 30.0, "yarn ball should be knocked around: {:?}", ball.vel);
+        assert!(
+            ball.vel.length() > 30.0,
+            "yarn ball should be knocked around: {:?}",
+            ball.vel
+        );
     }
 
     #[test]
@@ -3829,7 +4023,10 @@ mod tests {
             }
         }
         assert!(saw_carry, "dog should pick up the tennis ball");
-        assert!(dropped_near_cursor, "dog should trot the ball back near the cursor");
+        assert!(
+            dropped_near_cursor,
+            "dog should trot the ball back near the cursor"
+        );
     }
 
     #[test]
@@ -3843,7 +4040,11 @@ mod tests {
         let mut petted = false;
         for i in 0..50 {
             let phase = (i as f32 * 0.8) % 32.0;
-            let offset = if phase < 16.0 { -8.0 + phase } else { 24.0 - phase };
+            let offset = if phase < 16.0 {
+                -8.0 + phase
+            } else {
+                24.0 - phase
+            };
             w.update(FIXED_DT, cursor_at(center.x + offset, center.y, false));
             if w.pets[0].state == PetState::Petted {
                 petted = true;
@@ -3868,7 +4069,14 @@ mod tests {
             }
             w.pets
                 .iter()
-                .map(|p| (p.id, p.state, (p.pos.x * 100.0).round() as i32, (p.pos.y * 100.0).round() as i32))
+                .map(|p| {
+                    (
+                        p.id,
+                        p.state,
+                        (p.pos.x * 100.0).round() as i32,
+                        (p.pos.y * 100.0).round() as i32,
+                    )
+                })
                 .collect::<Vec<_>>()
         };
         assert_eq!(run(), run());
@@ -3898,13 +4106,18 @@ mod tests {
         });
         assert_eq!(w.pets[0].state, PetState::Sit);
         assert_eq!(w.pets[1].state, PetState::Sit);
-        assert!(w.pets[0].pos.x < w.pets[1].pos.x, "groomer sits beside partner");
+        assert!(
+            w.pets[0].pos.x < w.pets[1].pos.x,
+            "groomer sits beside partner"
+        );
         assert_eq!(w.pets[0].facing, 1);
         assert_eq!(w.pets[1].facing, -1);
         assert!(((w.pets[1].pos.x - w.pets[0].pos.x) - 22.0 * 2.0).abs() < 1.0);
         let events = w.drain_events();
         assert!(
-            events.iter().any(|e| matches!(e.kind, SimEventKind::Hearts { .. })),
+            events
+                .iter()
+                .any(|e| matches!(e.kind, SimEventKind::Hearts { .. })),
             "grooming should float hearts"
         );
     }
@@ -3923,7 +4136,10 @@ mod tests {
         }
         run_for(&mut w, 0.3, CursorInput::hidden());
         assert_eq!(w.pets[0].state, PetState::Idle);
-        assert!(w.pets[0].stretch_timer > 0.0, "waking up should queue a stretch");
+        assert!(
+            w.pets[0].stretch_timer > 0.0,
+            "waking up should queue a stretch"
+        );
 
         {
             let cat = &mut w.pets[0];
@@ -3945,7 +4161,10 @@ mod tests {
             }
         }
         assert!(saw_land, "falling should trigger the landing squash timer");
-        assert!(w.pets[0].stretch_timer > 0.0, "landing from a fall should queue a stretch");
+        assert!(
+            w.pets[0].stretch_timer > 0.0,
+            "landing from a fall should queue a stretch"
+        );
     }
 
     #[test]
@@ -4030,7 +4249,10 @@ mod tests {
             },
         );
         assert!(w.dragging_toy.is_none());
-        assert!(w.toys[0].vel.x > 50.0, "releasing while moving should fling the ball");
+        assert!(
+            w.toys[0].vel.x > 50.0,
+            "releasing while moving should fling the ball"
+        );
 
         // Right-clicking removes the toy and makes the nearby pet react.
         let remove_at = w.toys[0].pos;
@@ -4050,7 +4272,10 @@ mod tests {
         w.look_at_me(Vec2::new(600.0, w.floor_y - 40.0));
         assert!(w.pets.iter().all(|p| p.facing == 1));
         assert!(w.pets.iter().all(|p| p.speech.is_some()));
-        assert!(w.pets.iter().all(|p| World::pet_mood_label(p) == "Looking!"));
+        assert!(w
+            .pets
+            .iter()
+            .all(|p| World::pet_mood_label(p) == "Looking!"));
 
         w.toss_yarn(Vec2::new(300.0, 300.0));
         w.toss_tennis(Vec2::new(340.0, 300.0));
@@ -4072,15 +4297,48 @@ mod tests {
         w.pets[0].target = Some(Vec2::new(700.0, w.floor_y));
         // Pure Wayland with laser ON MUST keep full-screen input so cursor moves.
         let mut rects = Vec::new();
-        crate::compute_linux_input_regions(&mut rects, 800, 600, false, false, true, false, &w.pets, &w.toys, w.pet_scale);
+        crate::compute_linux_input_regions(
+            &mut rects,
+            800,
+            600,
+            false,
+            false,
+            true,
+            false,
+            &w.pets,
+            &w.toys,
+            w.pet_scale,
+        );
         assert_eq!(rects, vec![crate::math::Rect::new(0, 0, 800, 600)]);
 
         // Quick Menu open MUST win even when laser is ON on X11/XWayland.
-        crate::compute_linux_input_regions(&mut rects, 800, 600, true, false, true, true, &w.pets, &w.toys, w.pet_scale);
+        crate::compute_linux_input_regions(
+            &mut rects,
+            800,
+            600,
+            true,
+            false,
+            true,
+            true,
+            &w.pets,
+            &w.toys,
+            w.pet_scale,
+        );
         assert_eq!(rects, vec![crate::math::Rect::new(0, 0, 800, 600)]);
 
         // X11/XWayland with laser ON and menu closed keeps pet/toy hit boxes.
-        crate::compute_linux_input_regions(&mut rects, 800, 600, false, false, true, true, &w.pets, &w.toys, w.pet_scale);
+        crate::compute_linux_input_regions(
+            &mut rects,
+            800,
+            600,
+            false,
+            false,
+            true,
+            true,
+            &w.pets,
+            &w.toys,
+            w.pet_scale,
+        );
         assert_eq!(rects.len(), w.pets.len());
 
         // Turning laser OFF resets the chasing cat back to Idle cleanly.
@@ -4088,5 +4346,4 @@ mod tests {
         assert!(!w.laser_on);
         assert_eq!(w.pets[0].state, PetState::Idle);
     }
-
 }

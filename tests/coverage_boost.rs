@@ -9,7 +9,7 @@ use paws_on_screen::render::canvas::Canvas;
 use paws_on_screen::render::{font, merge_damage, sprites, ui, Renderer, MAX_PARTICLES};
 use paws_on_screen::sim::critter::{Critter, CritterKind};
 use paws_on_screen::sim::pet::{
-    default_pet_name, random_quip, Emote, Personality, Pet, PetState, SpeechContext, Species,
+    default_pet_name, random_quip, Emote, Personality, Pet, PetState, Species, SpeechContext,
     Surface,
 };
 use paws_on_screen::sim::toy::{Toy, ToyKind};
@@ -237,7 +237,13 @@ fn pet_critter_and_toy_apis_and_all_speech_contexts() {
     ] {
         assert!(kind.hit_radius() > 0.0);
         assert_eq!(kind.is_catchable(), kind == CritterKind::Fly);
-        let mut c = Critter::new(1, kind, Vec2::new(5.0, 10.0), Vec2::new(300.0, 300.0), &mut rng);
+        let mut c = Critter::new(
+            1,
+            kind,
+            Vec2::new(5.0, 10.0),
+            Vec2::new(300.0, 300.0),
+            &mut rng,
+        );
         c.vel = Vec2::new(-200.0, -200.0);
         let _ = c.predicted_pos(0.1);
         assert!(c.update(0.2, Vec2::new(300.0, 300.0)));
@@ -635,7 +641,10 @@ fn sprites_renderer_and_quick_menu_full_paths() {
 
         // QuickMenu: all speed labels, hover states (normal, active, danger), tab switching, clicks.
         let mut menu = ui::QuickMenu::new();
-        assert_eq!(menu.handle_click(Vec2::new(10.0, 10.0)), ui::MenuClick::None);
+        assert_eq!(
+            menu.handle_click(Vec2::new(10.0, 10.0)),
+            ui::MenuClick::None
+        );
         for speed in SPEED_PRESETS {
             let cfg = Config {
                 focus_mode: speed == 50,

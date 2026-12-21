@@ -81,7 +81,9 @@ impl QuickMenu {
     ) {
         let margin = 12;
         let max_x = (screen_w - PANEL_W - margin).max(margin);
-        let max_y = (floor_y - PANEL_H - margin).min(screen_h - PANEL_H - margin).max(margin);
+        let max_y = (floor_y - PANEL_H - margin)
+            .min(screen_h - PANEL_H - margin)
+            .max(margin);
         let x = (anchor.x.round() as i32 - PANEL_W / 2).clamp(margin, max_x);
         let y = (anchor.y.round() as i32 - PANEL_H - 12).clamp(margin, max_y);
         self.rect = Rect::new(x, y, PANEL_W, PANEL_H);
@@ -154,10 +156,20 @@ impl QuickMenu {
         // Card body + subtle crisp border + amber top accent strip.
         canvas.fill_rect_alpha(r, BG_RGB, BG_ALPHA);
         canvas.stroke_rect(r, canvas.encode(BORDER_RGB));
-        canvas.fill_rect(Rect::new(r.x + 1, r.y + 1, r.w - 2, 2), canvas.encode(ACCENT_RGB));
+        canvas.fill_rect(
+            Rect::new(r.x + 1, r.y + 1, r.w - 2, 2),
+            canvas.encode(ACCENT_RGB),
+        );
 
         // Header
-        font::draw_text(canvas, "PawsOnScreen", r.x + PAD, r.y + 9, 1, canvas.encode(TEXT_RGB));
+        font::draw_text(
+            canvas,
+            "PawsOnScreen",
+            r.x + PAD,
+            r.y + 9,
+            1,
+            canvas.encode(TEXT_RGB),
+        );
         let close_rect = Rect::new(r.right() - 24, r.y + 6, 18, 16);
         let close_hovered = hover.is_some_and(|p| close_rect.contains(p));
         if close_hovered {
@@ -182,7 +194,10 @@ impl QuickMenu {
         });
 
         let divider_y = r.y + 25;
-        canvas.fill_rect(Rect::new(r.x + PAD, divider_y, r.w - PAD * 2, 1), canvas.encode(BORDER_RGB));
+        canvas.fill_rect(
+            Rect::new(r.x + PAD, divider_y, r.w - PAD * 2, 1),
+            canvas.encode(BORDER_RGB),
+        );
 
         // Segmented tab bar: Pets | About
         let tab_y = r.y + 30;
@@ -213,7 +228,14 @@ impl QuickMenu {
             MenuTab::Pets => {
                 // --- Row 1: Cats stepper ---
                 let mut y = r.y + 59;
-                font::draw_text(canvas, "Cats", r.x + PAD, y + 5, 1, canvas.encode(MUTED_RGB));
+                font::draw_text(
+                    canvas,
+                    "Cats",
+                    r.x + PAD,
+                    y + 5,
+                    1,
+                    canvas.encode(MUTED_RGB),
+                );
                 let cats_val = config.cats.to_string();
                 let minus_c = Rect::new(r.right() - PAD - 66, y, 20, 18);
                 let plus_c = Rect::new(r.right() - PAD - 20, y, 20, 18);
@@ -237,7 +259,14 @@ impl QuickMenu {
 
                 // --- Row 2: Dogs stepper ---
                 y += 23;
-                font::draw_text(canvas, "Dogs", r.x + PAD, y + 5, 1, canvas.encode(MUTED_RGB));
+                font::draw_text(
+                    canvas,
+                    "Dogs",
+                    r.x + PAD,
+                    y + 5,
+                    1,
+                    canvas.encode(MUTED_RGB),
+                );
                 let dogs_val = config.dogs.to_string();
                 let minus_d = Rect::new(r.right() - PAD - 66, y, 20, 18);
                 let plus_d = Rect::new(r.right() - PAD - 20, y, 20, 18);
@@ -261,11 +290,19 @@ impl QuickMenu {
 
                 // --- Row 3: Pet Size segmented pills ---
                 y += 26;
-                font::draw_text(canvas, "Size", r.x + PAD, y + 5, 1, canvas.encode(MUTED_RGB));
+                font::draw_text(
+                    canvas,
+                    "Size",
+                    r.x + PAD,
+                    y + 5,
+                    1,
+                    canvas.encode(MUTED_RGB),
+                );
                 let pill_w = 30;
                 let pill_gap = 4;
                 let pills_x = r.right() - PAD - (pill_w * 3 + pill_gap * 2);
-                for (i, (scale, lbl)) in [(1u8, "1x"), (2u8, "2x"), (3u8, "3x")].iter().enumerate() {
+                for (i, (scale, lbl)) in [(1u8, "1x"), (2u8, "2x"), (3u8, "3x")].iter().enumerate()
+                {
                     defs.push(ButtonDef {
                         rect: Rect::new(pills_x + i as i32 * (pill_w + pill_gap), y, pill_w, 18),
                         action: MenuClick::Action(TrayAction::SetScale(*scale)),
@@ -326,7 +363,11 @@ impl QuickMenu {
                 defs.push(ButtonDef {
                     rect: Rect::new(r.x + PAD + bw + 6, y, bw, 20),
                     action: MenuClick::Action(TrayAction::ToggleFocusMode),
-                    label: if config.focus_mode { "Nap ON" } else { "Focus Nap" },
+                    label: if config.focus_mode {
+                        "Nap ON"
+                    } else {
+                        "Focus Nap"
+                    },
                     active: config.focus_mode,
                     danger: false,
                 });
@@ -393,14 +434,22 @@ impl QuickMenu {
                 defs.push(ButtonDef {
                     rect: Rect::new(r.x + PAD, y, bw, 20),
                     action: MenuClick::Action(TrayAction::ToggleSpeech),
-                    label: if config.show_speech_bubbles { "Chat ON" } else { "Chat OFF" },
+                    label: if config.show_speech_bubbles {
+                        "Chat ON"
+                    } else {
+                        "Chat OFF"
+                    },
                     active: config.show_speech_bubbles,
                     danger: false,
                 });
                 defs.push(ButtonDef {
                     rect: Rect::new(r.x + PAD + bw + 6, y, bw, 20),
                     action: MenuClick::Action(TrayAction::ToggleTooltips),
-                    label: if config.show_mood_tooltips { "Tags ON" } else { "Tags OFF" },
+                    label: if config.show_mood_tooltips {
+                        "Tags ON"
+                    } else {
+                        "Tags OFF"
+                    },
                     active: config.show_mood_tooltips,
                     danger: false,
                 });
@@ -543,7 +592,14 @@ impl QuickMenu {
 
 fn draw_centered(canvas: &mut Canvas, text: &str, left: i32, width: i32, y: i32, rgb: u32) {
     let tw = font::text_width(text, 1);
-    font::draw_text(canvas, text, left + (width - tw) / 2, y, 1, canvas.encode(rgb));
+    font::draw_text(
+        canvas,
+        text,
+        left + (width - tw) / 2,
+        y,
+        1,
+        canvas.encode(rgb),
+    );
 }
 
 /// Alpha-blend a small RGBA image directly over the opaque Quick Menu background.
@@ -554,7 +610,9 @@ fn blit_rgba_over_panel(canvas: &mut Canvas, x: i32, y: i32, rgba: &[u8], w: u32
     for row in 0..h {
         for col in 0..w {
             let idx = ((row * w + col) * 4) as usize;
-            let Some(&a) = rgba.get(idx + 3) else { continue };
+            let Some(&a) = rgba.get(idx + 3) else {
+                continue;
+            };
             if a == 0 {
                 continue;
             }
@@ -590,7 +648,14 @@ pub fn draw_tooltip(canvas: &mut Canvas, text: &str, anchor_x: i32, top_y: i32) 
     canvas.fill_rect_alpha(shadow, SHADOW_RGB, 90);
     canvas.fill_rect_alpha(r, BG_RGB, 224);
     canvas.stroke_rect(r, canvas.encode(BORDER_RGB));
-    font::draw_text(canvas, text, r.x + pad_x, r.y + pad_y, 1, canvas.encode(TEXT_RGB));
+    font::draw_text(
+        canvas,
+        text,
+        r.x + pad_x,
+        r.y + pad_y,
+        1,
+        canvas.encode(TEXT_RGB),
+    );
     r.union(&shadow)
 }
 

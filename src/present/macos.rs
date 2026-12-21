@@ -18,8 +18,8 @@ use objc2::{msg_send, MainThreadMarker};
 use objc2_app_kit::{NSColor, NSView, NSWindow};
 use objc2_core_foundation::{CFRetained, CGPoint};
 use objc2_core_graphics::{
-    kCGColorSpaceSRGB, CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataProvider,
-    CGImage, CGImageAlphaInfo, CGImageByteOrderInfo, CGImageComponentInfo, CGImagePixelFormatInfo,
+    kCGColorSpaceSRGB, CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataProvider, CGImage,
+    CGImageAlphaInfo, CGImageByteOrderInfo, CGImageComponentInfo, CGImagePixelFormatInfo,
 };
 use objc2_quartz_core::{kCAGravityTopLeft, CALayer, CATransaction};
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -130,7 +130,9 @@ impl MacPresenter {
                         .min(frame.len())
                         .min(self.argb_buf.len());
                     if start < end {
-                        for (dst, &px) in self.argb_buf[start..end].iter_mut().zip(&frame[start..end]) {
+                        for (dst, &px) in
+                            self.argb_buf[start..end].iter_mut().zip(&frame[start..end])
+                        {
                             *dst = if px == TRANSPARENT_KEY_RGB {
                                 0
                             } else {

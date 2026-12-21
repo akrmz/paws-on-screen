@@ -201,7 +201,11 @@ pub struct Rng {
 
 impl Rng {
     pub fn new(seed: u64) -> Self {
-        let state = if seed == 0 { 0x9E37_79B9_7F4A_7C15 } else { seed };
+        let state = if seed == 0 {
+            0x9E37_79B9_7F4A_7C15
+        } else {
+            seed
+        };
         Self { state }
     }
 
@@ -277,7 +281,10 @@ mod tests {
         let a = Vec2::new(3.0, 4.0);
         assert_eq!(a.length(), 5.0);
         assert!((a.normalized_or(Vec2::new(1.0, 0.0)) - Vec2::new(0.6, 0.8)).length() < 1e-5);
-        assert_eq!(Vec2::ZERO.normalized_or(Vec2::new(0.0, 1.0)), Vec2::new(0.0, 1.0));
+        assert_eq!(
+            Vec2::ZERO.normalized_or(Vec2::new(0.0, 1.0)),
+            Vec2::new(0.0, 1.0)
+        );
         assert!((Vec2::new(10.0, 0.0).clamp_length(3.0) - Vec2::new(3.0, 0.0)).length() < 1e-5);
     }
 

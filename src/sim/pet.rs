@@ -25,21 +25,16 @@ pub const CAT_BREED_NAMES: [&str; 7] = [
     "Russian Blue",
     "Cream",
 ];
-pub const DOG_BREED_NAMES: [&str; 5] = [
-    "Corgi",
-    "Shiba Inu",
-    "Golden Retriever",
-    "Husky",
-    "Beagle",
-];
+pub const DOG_BREED_NAMES: [&str; 5] =
+    ["Corgi", "Shiba Inu", "Golden Retriever", "Husky", "Beagle"];
 
 pub const CAT_NAMES: [&str; 12] = [
-    "Mochi", "Luna", "Oliver", "Willow", "Pepper", "Bean",
-    "Biscuit", "Miso", "Cleo", "Pumpkin", "Pebble", "Noodle",
+    "Mochi", "Luna", "Oliver", "Willow", "Pepper", "Bean", "Biscuit", "Miso", "Cleo", "Pumpkin",
+    "Pebble", "Noodle",
 ];
 pub const DOG_NAMES: [&str; 12] = [
-    "Milo", "Poppy", "Bruno", "Daisy", "Barnaby", "Rusty",
-    "Scout", "Buddy", "Waffle", "Pippa", "Teddy", "Maple",
+    "Milo", "Poppy", "Bruno", "Daisy", "Barnaby", "Rusty", "Scout", "Buddy", "Waffle", "Pippa",
+    "Teddy", "Maple",
 ];
 
 /// Deterministic adorable name assigned to a pet by its species and ID.
@@ -181,23 +176,62 @@ impl PetState {
         match self {
             Idle => matches!(
                 next,
-                Idle | Walk | Run | Sit | Sleep | Stalk | Pounce | PlayBow | Jump | Fall | Petted
-                    | Dragged | Eat
+                Idle | Walk
+                    | Run
+                    | Sit
+                    | Sleep
+                    | Stalk
+                    | Pounce
+                    | PlayBow
+                    | Jump
+                    | Fall
+                    | Petted
+                    | Dragged
+                    | Eat
             ),
             Walk => matches!(
                 next,
-                Idle | Walk | Run | Sit | Sleep | Stalk | Pounce | PlayBow | Jump | Fall | Petted
-                    | Dragged | Eat
+                Idle | Walk
+                    | Run
+                    | Sit
+                    | Sleep
+                    | Stalk
+                    | Pounce
+                    | PlayBow
+                    | Jump
+                    | Fall
+                    | Petted
+                    | Dragged
+                    | Eat
             ),
             Run => matches!(
                 next,
-                Idle | Walk | Run | Sit | Stalk | Pounce | PlayBow | Jump | Fall | Petted | Dragged
+                Idle | Walk
+                    | Run
+                    | Sit
+                    | Stalk
+                    | Pounce
+                    | PlayBow
+                    | Jump
+                    | Fall
+                    | Petted
+                    | Dragged
                     | Eat
             ),
             Sit => matches!(
                 next,
-                Idle | Walk | Run | Sit | Sleep | Stalk | Pounce | PlayBow | Jump | Fall | Petted
-                    | Dragged | Eat
+                Idle | Walk
+                    | Run
+                    | Sit
+                    | Sleep
+                    | Stalk
+                    | Pounce
+                    | PlayBow
+                    | Jump
+                    | Fall
+                    | Petted
+                    | Dragged
+                    | Eat
             ),
             Sleep => matches!(next, Idle | Sit | Walk | Jump | Fall | Petted | Dragged),
             Stalk => matches!(
@@ -206,7 +240,16 @@ impl PetState {
             ),
             Pounce => matches!(
                 next,
-                Idle | Walk | Run | Sit | Stalk | Pounce | PlayBow | Jump | Fall | Petted | Dragged
+                Idle | Walk
+                    | Run
+                    | Sit
+                    | Stalk
+                    | Pounce
+                    | PlayBow
+                    | Jump
+                    | Fall
+                    | Petted
+                    | Dragged
                     | Eat
             ),
             PlayBow => matches!(
@@ -220,8 +263,18 @@ impl PetState {
             Fall => matches!(next, Idle | Walk | Run | Sit | Jump | Dragged | Fall),
             Petted => matches!(
                 next,
-                Idle | Walk | Run | Sit | Sleep | Stalk | Pounce | PlayBow | Jump | Fall | Petted
-                    | Dragged | Eat
+                Idle | Walk
+                    | Run
+                    | Sit
+                    | Sleep
+                    | Stalk
+                    | Pounce
+                    | PlayBow
+                    | Jump
+                    | Fall
+                    | Petted
+                    | Dragged
+                    | Eat
             ),
             Dragged => matches!(next, Dragged | Fall | Idle | Petted),
             Eat => matches!(
@@ -295,8 +348,22 @@ pub enum SpeechContext {
     Faceplant,
 }
 
-const CAT_LOOK_QUIPS: [&str; 6] = ["Meow!", "Mrrp?", "Hi hooman!", "Pspsps?", "Need pets!", "I see u!"];
-const DOG_LOOK_QUIPS: [&str; 6] = ["Woof!", "Arf! Hi!", "Good boy?", "Play pls?", "Lov u!", "Lookin!"];
+const CAT_LOOK_QUIPS: [&str; 6] = [
+    "Meow!",
+    "Mrrp?",
+    "Hi hooman!",
+    "Pspsps?",
+    "Need pets!",
+    "I see u!",
+];
+const DOG_LOOK_QUIPS: [&str; 6] = [
+    "Woof!",
+    "Arf! Hi!",
+    "Good boy?",
+    "Play pls?",
+    "Lov u!",
+    "Lookin!",
+];
 const CAT_PET_QUIPS: [&str; 5] = ["Purrr!", "Mrrp! <3", "More pls!", "Yiss!", "Hehe!"];
 const DOG_PET_QUIPS: [&str; 5] = ["Tail wag!", "Best day!", "More pets!", "Arf! <3", "Happy!"];
 const CAT_PICK_QUIPS: [&str; 4] = ["Unhand me!", "Whoa!", "Hey! Down!", "I fly!"];
@@ -551,8 +618,10 @@ impl Pet {
         self.state = next;
         self.state_time = 0.0;
         self.state_duration = duration;
-        if !matches!(next, PetState::Jump | PetState::Fall | PetState::Pounce | PetState::Dragged)
-        {
+        if !matches!(
+            next,
+            PetState::Jump | PetState::Fall | PetState::Pounce | PetState::Dragged
+        ) {
             self.jump = None;
             self.vel = Vec2::ZERO;
             self.pounce_goal = None;
@@ -574,7 +643,11 @@ impl Pet {
         self.pet_progress = 0.0;
         match next {
             PetState::Jump | PetState::Fall | PetState::Pounce | PetState::Dragged => {}
-            PetState::Sleep | PetState::Petted | PetState::PlayBow | PetState::Eat | PetState::Sit => {
+            PetState::Sleep
+            | PetState::Petted
+            | PetState::PlayBow
+            | PetState::Eat
+            | PetState::Sit => {
                 self.jump = None;
                 self.vel = Vec2::ZERO;
                 self.pounce_goal = None;
@@ -778,7 +851,10 @@ mod tests {
         assert!((p0 - start).length() < 1e-3);
         assert!((p1 - end).length() < 1e-3);
         let mid = arc.sample(0.5);
-        assert!((mid.y - 460.0).abs() < 1e-3, "midpoint should hit apex: {mid:?}");
+        assert!(
+            (mid.y - 460.0).abs() < 1e-3,
+            "midpoint should hit apex: {mid:?}"
+        );
         assert!(mid.x > start.x && mid.x < end.x);
     }
 

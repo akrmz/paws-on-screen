@@ -18,7 +18,9 @@ use wayland_client::protocol::{
     wl_buffer, wl_compositor, wl_region, wl_registry, wl_shm, wl_shm_pool, wl_surface,
 };
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
-use winit::raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
+use winit::raw_window_handle::{
+    HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle,
+};
 use winit::window::Window;
 
 use crate::math::Rect;
@@ -47,12 +49,8 @@ impl Dispatch<wl_registry::WlRegistry, ()> for WlGlobals {
         {
             match interface.as_str() {
                 "wl_shm" => {
-                    state.shm = Some(registry.bind::<wl_shm::WlShm, _, _>(
-                        name,
-                        version.min(1),
-                        qh,
-                        (),
-                    ));
+                    state.shm =
+                        Some(registry.bind::<wl_shm::WlShm, _, _>(name, version.min(1), qh, ()));
                 }
                 "wl_compositor" => {
                     state.compositor = Some(registry.bind::<wl_compositor::WlCompositor, _, _>(
@@ -153,8 +151,11 @@ impl ShmSurface {
     ) -> Result<Self, String> {
         let pool_size =
             ((width as i64 * height as i64 * 4).max(4096) as u32).next_power_of_two() as i32;
-        let fd = memfd_create(c"paws-on-screen", MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING)
-            .map_err(|e| format!("memfd_create failed: {e}"))?;
+        let fd = memfd_create(
+            c"paws-on-screen",
+            MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
+        )
+        .map_err(|e| format!("memfd_create failed: {e}"))?;
         let _ = fcntl_add_seals(&fd, SealFlags::SHRINK | SealFlags::SEAL);
         let file = File::from(fd);
         file.set_len(pool_size as u64)
@@ -183,7 +184,12 @@ impl ShmSurface {
         })
     }
 
-    fn resize(&mut self, width: i32, height: i32, qh: &QueueHandle<WlGlobals>) -> Result<(), String> {
+    fn resize(
+        &mut self,
+        width: i32,
+        height: i32,
+        qh: &QueueHandle<WlGlobals>,
+    ) -> Result<(), String> {
         if self.width == width && self.height == height {
             return Ok(());
         }
@@ -278,9 +284,13 @@ impl WaylandPresenter {
         if !globals.has_argb8888 {
             return Err("compositor does not advertise ARGB8888 wl_shm format".to_string());
         }
-        let surface_id =
-            unsafe { ObjectId::from_ptr(wl_surface::WlSurface::interface(), w.surface.as_ptr().cast()) }
-                .map_err(|e| format!("invalid wl_surface id: {e}"))?;
+        let surface_id = unsafe {
+            ObjectId::from_ptr(
+                wl_surface::WlSurface::interface(),
+                w.surface.as_ptr().cast(),
+            )
+        }
+        .map_err(|e| format!("invalid wl_surface id: {e}"))?;
         let surface = wl_surface::WlSurface::from_id(&conn, surface_id)
             .map_err(|e| format!("wl_surface::from_id failed: {e}"))?;
 
@@ -359,7 +369,9 @@ impl WaylandPresenter {
                 return;
             }
         }
-        let Some(buf) = self.shm_buf.as_mut() else { return };
+        let Some(buf) = self.shm_buf.as_mut() else {
+            return;
+        };
         let dst = buf.pixels_mut();
         let stride = w as usize;
 

@@ -75,9 +75,10 @@ pub struct X11Presenter {
 
 impl X11Presenter {
     pub fn new(window: Arc<Window>) -> Result<Self, String> {
-        let xid = x11_window_id(&window).ok_or_else(|| "window is not an X11 window".to_string())?;
-        let (conn, screen_num) =
-            RustConnection::connect(None).map_err(|err| format!("could not connect to X11: {err}"))?;
+        let xid =
+            x11_window_id(&window).ok_or_else(|| "window is not an X11 window".to_string())?;
+        let (conn, screen_num) = RustConnection::connect(None)
+            .map_err(|err| format!("could not connect to X11: {err}"))?;
         let depth = conn
             .get_geometry(xid)
             .map_err(|err| format!("X11 window query failed: {err}"))?
@@ -89,7 +90,8 @@ impl X11Presenter {
             .ok()
             .and_then(|c| c.reply().ok())
             .map_or(0, |r| r.visual);
-        let (mut red_mask, mut green_mask, mut blue_mask) = (0x00FF_0000u32, 0x0000_FF00u32, 0x0000_00FFu32);
+        let (mut red_mask, mut green_mask, mut blue_mask) =
+            (0x00FF_0000u32, 0x0000_FF00u32, 0x0000_00FFu32);
         let screen = &conn.setup().roots[screen_num];
         for d in &screen.allowed_depths {
             for v in &d.visuals {
@@ -107,7 +109,9 @@ impl X11Presenter {
             && red_mask == 0x00FF_0000
             && green_mask == 0x0000_FF00
             && blue_mask == 0x0000_00FF;
-        let gc = conn.generate_id().map_err(|err| format!("X11 id error: {err}"))?;
+        let gc = conn
+            .generate_id()
+            .map_err(|err| format!("X11 id error: {err}"))?;
         conn.create_gc(gc, xid, &CreateGCAux::new())
             .map_err(|err| format!("X11 GC creation failed: {err}"))?
             .check()
@@ -267,7 +271,11 @@ impl X11Presenter {
             let x1 = r.right().clamp(0, width as i32) as usize;
             min_y = min_y.min(y0);
             max_y = max_y.max(y1);
-            sig = (sig ^ r.x as u64 ^ ((r.y as u64) << 16) ^ ((r.w as u64) << 32) ^ ((r.h as u64) << 48))
+            sig = (sig
+                ^ r.x as u64
+                ^ ((r.y as u64) << 16)
+                ^ ((r.w as u64) << 32)
+                ^ ((r.h as u64) << 48))
                 .wrapping_mul(0x0000_0100_0000_01b3);
             let mut y = y0;
             while y < y1 {

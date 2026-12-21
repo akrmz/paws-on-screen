@@ -29,7 +29,10 @@ fn render_perf_smoke_1080p() {
     let avg_ms = elapsed.as_secs_f64() * 1000.0 / frames as f64;
     println!("1080p active party (3 pets + balls): {avg_ms:.3} ms/frame over {frames} frames");
     // Generous ceiling so debug CI never flakes, while catching O(N^2)/full-screen regressions.
-    assert!(avg_ms < 50.0, "frame time regressed severely: {avg_ms:.3} ms");
+    assert!(
+        avg_ms < 50.0,
+        "frame time regressed severely: {avg_ms:.3} ms"
+    );
 }
 
 #[test]
@@ -52,5 +55,8 @@ fn render_perf_smoke_24_pets_stress() {
     }
     let avg_ms = start.elapsed().as_secs_f64() * 1000.0 / frames as f64;
     println!("1080p max stress (24 pets + balls): {avg_ms:.3} ms/frame over {frames} frames");
-    assert!(avg_ms < 120.0, "24-pet stress frame time regressed: {avg_ms:.3} ms");
+    assert!(
+        avg_ms < 120.0,
+        "24-pet stress frame time regressed: {avg_ms:.3} ms"
+    );
 }

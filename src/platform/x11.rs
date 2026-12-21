@@ -342,12 +342,8 @@ impl Overlay {
             x11.atoms.state_sticky,
         ] {
             // _NET_WM_STATE message: action 1 = add, property = atom.
-            let event = ClientMessageEvent::new(
-                32,
-                x11.window,
-                x11.atoms.wm_state,
-                [1u32, atom, 0, 1, 0],
-            );
+            let event =
+                ClientMessageEvent::new(32, x11.window, x11.atoms.wm_state, [1u32, atom, 0, 1, 0]);
             let _ = x11.conn.send_event(
                 false,
                 x11.root,
@@ -459,12 +455,8 @@ impl Overlay {
                 .property_u32(w, x11.atoms.frame_extents)
                 .filter(|v| v.len() >= 4)
                 .unwrap_or_else(|| vec![0, 0, 0, 0]);
-            let (left, right, top, bottom) = (
-                ext[0] as i32,
-                ext[1] as i32,
-                ext[2] as i32,
-                ext[3] as i32,
-            );
+            let (left, right, top, bottom) =
+                (ext[0] as i32, ext[1] as i32, ext[2] as i32, ext[3] as i32);
             let x = cx - left;
             let y = cy - top;
             let width = geom.width as i32 + left + right;
@@ -517,10 +509,7 @@ impl Overlay {
             return false;
         };
         let m = self.metrics;
-        x <= 2
-            && y <= 2
-            && geom.width as i32 >= m.width - 2
-            && geom.height as i32 >= m.height - 2
+        x <= 2 && y <= 2 && geom.width as i32 >= m.width - 2 && geom.height as i32 >= m.height - 2
     }
 
     pub fn local_hour() -> u8 {

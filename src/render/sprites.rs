@@ -429,8 +429,7 @@ pub fn pet_frame(pet: &Pet) -> usize {
 
 fn cat_frame(pet: &Pet) -> usize {
     // A short squash frame right after touching down sells the weight.
-    if pet.land_timer > 0.0
-        && matches!(pet.state, PetState::Idle | PetState::Walk | PetState::Sit)
+    if pet.land_timer > 0.0 && matches!(pet.state, PetState::Idle | PetState::Walk | PetState::Sit)
     {
         return CAT_LAND;
     }
@@ -502,8 +501,7 @@ fn cat_frame(pet: &Pet) -> usize {
 fn dog_frame(pet: &Pet) -> usize {
     // Dogs use the same landing squash and richer cycles as cats, but with
     // bouncier cadence (faster tail-wag idle, quicker trot and gallop).
-    if pet.land_timer > 0.0
-        && matches!(pet.state, PetState::Idle | PetState::Walk | PetState::Sit)
+    if pet.land_timer > 0.0 && matches!(pet.state, PetState::Idle | PetState::Walk | PetState::Sit)
     {
         return DOG_LAND;
     }
@@ -608,18 +606,32 @@ const BUTTERFLY_PALETTES: [Lookup; 4] = [
 pub fn butterfly(variant: u8, open: bool) -> SmallSprite {
     let lookup = BUTTERFLY_PALETTES[variant as usize % BUTTERFLY_PALETTES.len()];
     SmallSprite {
-        rows: if open { pat::BUTTERFLY_A } else { pat::BUTTERFLY_B },
+        rows: if open {
+            pat::BUTTERFLY_A
+        } else {
+            pat::BUTTERFLY_B
+        },
         lookup,
     }
 }
 
 pub static YARN: SmallSprite = small(
     pat::YARN,
-    &[(b'o', 0x5a1f33), (b'm', 0xe0567a), (b'd', 0xb03a5e), (b'l', 0xf58aa6)],
+    &[
+        (b'o', 0x5a1f33),
+        (b'm', 0xe0567a),
+        (b'd', 0xb03a5e),
+        (b'l', 0xf58aa6),
+    ],
 );
 pub static TENNIS: SmallSprite = small(
     pat::TENNIS,
-    &[(b'o', 0x3f4a1c), (b'm', 0xc8e03c), (b'd', 0xa4c22c), (b'w', 0xffffff)],
+    &[
+        (b'o', 0x3f4a1c),
+        (b'm', 0xc8e03c),
+        (b'd', 0xa4c22c),
+        (b'w', 0xffffff),
+    ],
 );
 pub static FISH: SmallSprite = small(
     pat::FISH,
@@ -632,8 +644,10 @@ pub static FISH: SmallSprite = small(
         (b'h', 0xffffff),
     ],
 );
-pub static BONE: SmallSprite =
-    small(pat::BONE, &[(b'o', 0x2c2018), (b'w', 0xebe0ca), (b'l', 0xf8f2e6)]);
+pub static BONE: SmallSprite = small(
+    pat::BONE,
+    &[(b'o', 0x2c2018), (b'w', 0xebe0ca), (b'l', 0xf8f2e6)],
+);
 
 pub static HEART: SmallSprite = small(pat::HEART, &[(b'r', 0xe83a5e), (b'p', 0xff9cb0)]);
 pub static DUST_A: SmallSprite = small(pat::DUST_A, &[(b'l', 0xb5a898), (b'w', 0x8e8070)]);
@@ -642,8 +656,10 @@ pub static SPARKLE: SmallSprite = small(pat::SPARKLE, &[(b'y', 0xf0a600), (b'w',
 pub static CRUMB: SmallSprite = small(pat::CRUMB, &[(b'd', 0x7d4f22)]);
 pub static Z_PARTICLE: SmallSprite = small(pat::Z_PARTICLE, &[(b'z', 0x3b76c2)]);
 
-pub static EMOTE_HEART: SmallSprite =
-    small(pat::EMOTE_HEART, &[(b'o', 0x621528), (b'r', 0xe83a5e), (b'p', 0xffa6b8)]);
+pub static EMOTE_HEART: SmallSprite = small(
+    pat::EMOTE_HEART,
+    &[(b'o', 0x621528), (b'r', 0xe83a5e), (b'p', 0xffa6b8)],
+);
 pub static EMOTE_QUESTION: SmallSprite =
     small(pat::EMOTE_QUESTION, &[(b'o', 0x162d52), (b'b', 0x2f82ee)]);
 pub static EMOTE_EXCLAIM: SmallSprite =
@@ -699,9 +715,9 @@ pub fn critter_sprite(kind: CritterKind, variant: u8, anim: f32) -> SmallSprite 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::math::{Rng, Vec2};
     use crate::sim::critter::Critter;
     use crate::sim::pet::Personality;
-    use crate::math::{Rng, Vec2};
 
     fn species_atlas(species: Species) -> (usize, usize) {
         match species {
@@ -806,7 +822,11 @@ mod tests {
                 assert_eq!(row.len(), w, "row {i} of {row:?}");
                 for ch in row.bytes() {
                     if ch != b'.' {
-                        assert!(sprite.lookup[ch as usize] != 0, "unmapped role {}", ch as char);
+                        assert!(
+                            sprite.lookup[ch as usize] != 0,
+                            "unmapped role {}",
+                            ch as char
+                        );
                     }
                 }
             }
@@ -826,7 +846,12 @@ mod tests {
         ] {
             assert!(!emote_sprite(emote).rows.is_empty());
         }
-        for kind in [ToyKind::Yarn, ToyKind::Tennis, ToyKind::TreatFish, ToyKind::TreatBone] {
+        for kind in [
+            ToyKind::Yarn,
+            ToyKind::Tennis,
+            ToyKind::TreatFish,
+            ToyKind::TreatBone,
+        ] {
             assert!(!toy_sprite(kind).rows.is_empty());
         }
     }
@@ -917,11 +942,23 @@ mod tests {
     #[test]
     fn critter_animation_toggles_frames() {
         let mut rng = Rng::new(11);
-        let fly = Critter::new(1, CritterKind::Fly, Vec2::new(100.0, 100.0), Vec2::new(800.0, 600.0), &mut rng);
+        let fly = Critter::new(
+            1,
+            CritterKind::Fly,
+            Vec2::new(100.0, 100.0),
+            Vec2::new(800.0, 600.0),
+            &mut rng,
+        );
         let a = critter_sprite(fly.kind, fly.variant, 0.0);
         let b = critter_sprite(fly.kind, fly.variant, 0.06);
         assert_ne!(a.rows.as_ptr(), b.rows.as_ptr());
-        let bfly = Critter::new(2, CritterKind::Butterfly, Vec2::new(100.0, 100.0), Vec2::new(800.0, 600.0), &mut rng);
+        let bfly = Critter::new(
+            2,
+            CritterKind::Butterfly,
+            Vec2::new(100.0, 100.0),
+            Vec2::new(800.0, 600.0),
+            &mut rng,
+        );
         let s = critter_sprite(bfly.kind, bfly.variant, 0.0);
         assert_eq!(s.rows.len(), 7);
     }

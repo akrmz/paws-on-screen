@@ -104,7 +104,8 @@ impl Critter {
         }
         self.phase += self.phase_speed * dt;
         let perp = Vec2::new(-self.vel.y, self.vel.x).normalized_or(Vec2::new(0.0, 1.0));
-        let wobble = (self.phase * 0.9).sin() * self.wobble + (self.phase * 2.3 + 1.7).sin() * self.wobble * 0.35;
+        let wobble = (self.phase * 0.9).sin() * self.wobble
+            + (self.phase * 2.3 + 1.7).sin() * self.wobble * 0.35;
         let mut step = self.vel + perp * wobble;
         if self.kind == CritterKind::Firefly {
             // Lazy figure-eight drift.
@@ -164,15 +165,27 @@ mod tests {
     fn critters_stay_inside_bounds() {
         let mut rng = Rng::new(9);
         let limit = Vec2::new(800.0, 600.0);
-        for kind in [CritterKind::Fly, CritterKind::Butterfly, CritterKind::Firefly] {
+        for kind in [
+            CritterKind::Fly,
+            CritterKind::Butterfly,
+            CritterKind::Firefly,
+        ] {
             for i in 0..20 {
                 let mut c = Critter::new(i, kind, Vec2::new(400.0, 300.0), limit, &mut rng);
                 c.life = 1000.0;
                 for _ in 0..2000 {
                     c.update(1.0 / 30.0, limit);
                     assert!(c.alive);
-                    assert!(c.pos.x >= 14.0 - 1e-3 && c.pos.x <= 800.0 - 14.0 + 1e-3, "{kind:?} x={}", c.pos.x);
-                    assert!(c.pos.y >= 34.0 - 1e-3 && c.pos.y <= 594.0 + 1e-3, "{kind:?} y={}", c.pos.y);
+                    assert!(
+                        c.pos.x >= 14.0 - 1e-3 && c.pos.x <= 800.0 - 14.0 + 1e-3,
+                        "{kind:?} x={}",
+                        c.pos.x
+                    );
+                    assert!(
+                        c.pos.y >= 34.0 - 1e-3 && c.pos.y <= 594.0 + 1e-3,
+                        "{kind:?} y={}",
+                        c.pos.y
+                    );
                 }
             }
         }
@@ -181,7 +194,13 @@ mod tests {
     #[test]
     fn critters_expire_after_their_lifetime() {
         let mut rng = Rng::new(3);
-        let mut c = Critter::new(1, CritterKind::Fly, Vec2::new(100.0, 100.0), Vec2::new(800.0, 600.0), &mut rng);
+        let mut c = Critter::new(
+            1,
+            CritterKind::Fly,
+            Vec2::new(100.0, 100.0),
+            Vec2::new(800.0, 600.0),
+            &mut rng,
+        );
         c.life = 0.5;
         for _ in 0..40 {
             c.update(1.0 / 60.0, Vec2::new(800.0, 600.0));
@@ -192,10 +211,20 @@ mod tests {
     #[test]
     fn butterflies_startle_away_from_the_dog() {
         let mut rng = Rng::new(5);
-        let mut b = Critter::new(1, CritterKind::Butterfly, Vec2::new(200.0, 200.0), Vec2::new(800.0, 600.0), &mut rng);
+        let mut b = Critter::new(
+            1,
+            CritterKind::Butterfly,
+            Vec2::new(200.0, 200.0),
+            Vec2::new(800.0, 600.0),
+            &mut rng,
+        );
         b.vel = Vec2::new(10.0, 0.0);
         b.startle(Vec2::new(180.0, 210.0), &mut rng);
-        assert!(b.vel.x > 20.0, "butterfly should fly away from the dog: {:?}", b.vel);
+        assert!(
+            b.vel.x > 20.0,
+            "butterfly should fly away from the dog: {:?}",
+            b.vel
+        );
         assert!(b.vel.y <= -20.0);
     }
 }

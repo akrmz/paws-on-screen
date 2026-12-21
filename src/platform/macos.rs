@@ -314,15 +314,13 @@ impl Overlay {
     fn window_list(&self) -> Vec<CgWindow> {
         let mut out = Vec::new();
         let Some(list) = CGWindowListCopyWindowInfo(
-            CGWindowListOption::OptionOnScreenOnly
-                | CGWindowListOption::ExcludeDesktopElements,
+            CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements,
             0,
         ) else {
             return out;
         };
         // SAFETY: CGWindowListCopyWindowInfo returns an array of dictionaries.
-        let list: CFRetained<CFArray<CFDictionary>> =
-            unsafe { CFRetained::cast_unchecked(list) };
+        let list: CFRetained<CFArray<CFDictionary>> = unsafe { CFRetained::cast_unchecked(list) };
         for i in 0..list.len() {
             let Some(entry) = list.get(i) else {
                 continue;
@@ -356,10 +354,7 @@ impl Overlay {
                 unsafe { CFRetained::cast_unchecked(bounds) };
             let get = |name: &str| -> f64 {
                 let key = CFString::from_str(name);
-                bounds
-                    .get(&key)
-                    .and_then(|n| n.as_f64())
-                    .unwrap_or(0.0)
+                bounds.get(&key).and_then(|n| n.as_f64()).unwrap_or(0.0)
             };
             let (x, y, width, height) = (get("X"), get("Y"), get("Width"), get("Height"));
             if width <= 0.0 || height <= 0.0 {

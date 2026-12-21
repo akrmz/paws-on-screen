@@ -29,12 +29,11 @@ use windows::Win32::System::Threading::{CreateMutexW, GetCurrentProcessId};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW,
-    GetWindowRect, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed,
-    SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE,
-    HWND_TOPMOST, LWA_COLORKEY, MONITORINFOF_PRIMARY, SWP_FRAMECHANGED, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE,
-    WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_EX_TRANSPARENT,
+    GetWindowRect, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
+    IsZoomed, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE,
+    HWND_TOPMOST, LWA_COLORKEY, MONITORINFOF_PRIMARY, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE, WS_EX_APPWINDOW,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
 };
 
 /// RGB(1, 2, 3) converted from `0x00RRGGBB` to Win32 `COLORREF` (`0x00BBGGRR`).
@@ -58,7 +57,8 @@ impl SingleInstanceGuard {
     /// Returns `None` when another PawsOnScreen instance already owns the mutex.
     pub fn acquire() -> Option<Self> {
         // SAFETY: valid static UTF-16 name; no security attributes requested.
-        let result = unsafe { CreateMutexW(None, false, w!("Local\\PawsOnScreen.SingleInstance.v1")) };
+        let result =
+            unsafe { CreateMutexW(None, false, w!("Local\\PawsOnScreen.SingleInstance.v1")) };
         match result {
             Ok(handle) => {
                 // SAFETY: reading the thread-local last-error value set by CreateMutexW.
@@ -155,12 +155,8 @@ impl Overlay {
                 fTransitionOnMaximized: false.into(),
             };
             let _ = DwmEnableBlurBehindWindow(self.hwnd, &bb);
-            let _ = SetLayeredWindowAttributes(
-                self.hwnd,
-                COLORREF(KEY_COLORREF),
-                255,
-                LWA_COLORKEY,
-            );
+            let _ =
+                SetLayeredWindowAttributes(self.hwnd, COLORREF(KEY_COLORREF), 255, LWA_COLORKEY);
         }
     }
 
@@ -530,8 +526,7 @@ unsafe fn is_shell_class(hwnd: HWND) -> bool {
         "XamlExplorerHostIslandWindow",
     ];
     SHELL_CLASSES.iter().any(|name| {
-        slice.len() == name.len()
-            && slice.iter().zip(name.bytes()).all(|(&u, b)| u == b as u16)
+        slice.len() == name.len() && slice.iter().zip(name.bytes()).all(|(&u, b)| u == b as u16)
     })
 }
 

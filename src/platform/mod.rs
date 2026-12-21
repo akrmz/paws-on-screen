@@ -18,9 +18,9 @@ mod x11;
 pub use x11::{Overlay, SingleInstanceGuard};
 
 #[cfg(target_os = "macos")]
-mod unix;
-#[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "macos")]
+mod unix;
 #[cfg(target_os = "macos")]
 pub use macos::{Overlay, SingleInstanceGuard};
 
@@ -32,9 +32,7 @@ pub use fallback::{Overlay, SingleInstanceGuard};
 /// Build the overlay around a freshly created winit window. The Windows
 /// implementation works on the raw `HWND`; the X11 and macOS implementations
 /// wrap the window's native handle and screen metrics.
-pub fn overlay_for(
-    window: &std::sync::Arc<winit::window::Window>,
-) -> Result<Overlay, String> {
+pub fn overlay_for(window: &std::sync::Arc<winit::window::Window>) -> Result<Overlay, String> {
     #[cfg(windows)]
     {
         use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -72,10 +70,7 @@ pub struct ScreenMetrics {
 
 impl ScreenMetrics {
     /// Build metrics from virtual-screen monitor and work-area rectangles.
-    pub fn from_rects(
-        monitor: (i32, i32, i32, i32),
-        work: (i32, i32, i32, i32),
-    ) -> Self {
+    pub fn from_rects(monitor: (i32, i32, i32, i32), work: (i32, i32, i32, i32)) -> Self {
         let (left, top, right, bottom) = monitor;
         let width = (right - left).max(1);
         let height = (bottom - top).max(1);

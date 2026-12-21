@@ -234,7 +234,13 @@ mod tests {
 
     #[test]
     fn ball_bounces_on_floor_and_stays_in_bounds() {
-        let mut ball = Toy::new_ball(1, ToyKind::Tennis, Vec2::new(400.0, 500.0), Vec2::new(300.0, 100.0), 2);
+        let mut ball = Toy::new_ball(
+            1,
+            ToyKind::Tennis,
+            Vec2::new(400.0, 500.0),
+            Vec2::new(300.0, 100.0),
+            2,
+        );
         let mut bounced = false;
         for _ in 0..600 {
             let step = ball.update(1.0 / 60.0, 800.0, 600.0);
@@ -244,7 +250,11 @@ mod tests {
         }
         assert!(bounced, "ball should bounce at least once");
         // After 10 seconds the ball should be resting or very slow on the floor.
-        assert!(ball.vel.length() < 40.0, "ball should settle: {:?}", ball.vel);
+        assert!(
+            ball.vel.length() < 40.0,
+            "ball should settle: {:?}",
+            ball.vel
+        );
         assert!((ball.pos.y - (600.0 - ball.radius)).abs() < 0.5);
     }
 
@@ -259,7 +269,13 @@ mod tests {
 
     #[test]
     fn treat_falls_and_lands_on_taskbar() {
-        let mut treat = Toy::new_treat(2, ToyKind::TreatFish, Vec2::new(300.0, 400.0), Vec2::new(0.0, 20.0), 2);
+        let mut treat = Toy::new_treat(
+            2,
+            ToyKind::TreatFish,
+            Vec2::new(300.0, 400.0),
+            Vec2::new(0.0, 20.0),
+            2,
+        );
         let mut landed = false;
         for _ in 0..300 {
             let step = treat.update(1.0 / 60.0, 800.0, 600.0);
@@ -273,7 +289,13 @@ mod tests {
 
     #[test]
     fn held_toys_are_not_simulated() {
-        let mut ball = Toy::new_ball(1, ToyKind::Tennis, Vec2::new(100.0, 100.0), Vec2::new(50.0, 0.0), 2);
+        let mut ball = Toy::new_ball(
+            1,
+            ToyKind::Tennis,
+            Vec2::new(100.0, 100.0),
+            Vec2::new(50.0, 0.0),
+            2,
+        );
         ball.held_by = Some(7);
         let before = ball.pos;
         let step = ball.update(1.0 / 60.0, 800.0, 600.0);
@@ -283,7 +305,13 @@ mod tests {
 
     #[test]
     fn toys_expire_after_lifetime() {
-        let mut treat = Toy::new_treat(2, ToyKind::TreatBone, Vec2::new(300.0, 590.0), Vec2::ZERO, 2);
+        let mut treat = Toy::new_treat(
+            2,
+            ToyKind::TreatBone,
+            Vec2::new(300.0, 590.0),
+            Vec2::ZERO,
+            2,
+        );
         treat.life = 0.25;
         for _ in 0..30 {
             treat.update(1.0 / 60.0, 800.0, 600.0);
