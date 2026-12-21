@@ -141,7 +141,9 @@ EOF
         if [ -f "${TMP_DIR}/${BIN_NAME}.png" ]; then
             install -m 644 "${TMP_DIR}/${BIN_NAME}.png" "${ICON_DIR}/${BIN_NAME}.png"
         fi
-        command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$APPS_DIR" >/dev/null 2>&1 || true
+        if command -v update-desktop-database >/dev/null 2>&1; then
+            update-desktop-database "$APPS_DIR" >/dev/null 2>&1 || true
+        fi
 
         log "${APP_NAME} ${TAG} installed to ${INSTALL_BIN}/${BIN_NAME}"
         case ":${PATH}:" in

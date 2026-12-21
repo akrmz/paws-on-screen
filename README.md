@@ -27,6 +27,7 @@
   <a href="https://github.com/akrmz/paws-on-screen/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/akrmz/paws-on-screen/ci.yml?branch=main&label=CI&logo=github" alt="CI status"></a>
   <img src="https://img.shields.io/badge/rust-1.92%2B-orange?logo=rust&logoColor=white" alt="Rust 1.92+">
   <img src="https://img.shields.io/badge/tests-101%20passing-brightgreen" alt="101 tests passing">
+  <img src="https://img.shields.io/badge/binary-~999%20KB-informational" alt="Binary size: about 999 KB">
   <a href="#license"><img src="https://img.shields.io/github/license/akrmz/paws-on-screen?color=green" alt="License: MIT"></a>
 </p>
 
