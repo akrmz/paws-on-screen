@@ -89,13 +89,3 @@ impl Presenter {
         }
     }
 }
-
-/// Clamp damage rectangles to the frame and drop empty ones.
-#[cfg(not(target_os = "macos"))]
-pub(crate) fn clamp_regions(regions: &[Rect], width: u32, height: u32) -> Vec<Rect> {
-    regions
-        .iter()
-        .filter_map(|r| r.clamp_to_screen(width as i32, height as i32))
-        .filter(|r| r.w > 0 && r.h > 0)
-        .collect()
-}

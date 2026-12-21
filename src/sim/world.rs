@@ -233,6 +233,42 @@ impl World {
         true
     }
 
+    /// Party mode: wake everyone up, trigger playful zoomies with sparkles,
+    /// and toss a joyful shower of yarn/tennis balls.
+    pub fn trigger_party(&mut self) {
+        if self.focus_mode {
+            return;
+        }
+        let s = self.scale_f();
+        for i in 0..3 {
+            let x = self.width * (0.25 + 0.25 * i as f32);
+            let y = (self.floor_y - 120.0 * s).max(60.0);
+            if i % 2 == 0 {
+                self.toss_yarn(Vec2::new(x, y));
+            } else {
+                self.toss_tennis(Vec2::new(x, y));
+            }
+        }
+        let mut sparkles = Vec::new();
+        for pet in &mut self.pets {
+            if pet.is_dragged() || pet.is_airborne() || pet.peek_timer > 0.0 {
+                continue;
+            }
+            if pet.state == PetState::Sleep {
+                pet.stretch_timer = STRETCH_TIME * 0.6;
+            }
+            let tx = self.rng.range(48.0 * s, (self.width - 48.0 * s).max(49.0 * s));
+            pet.target = Some(Vec2::new(tx, self.floor_y));
+            pet.set_facing_from_dx(tx - pet.pos.x);
+            pet.go(PetState::Run, self.rng.range(2.8, 4.5));
+            pet.show_emote(Emote::Bolt, 1.2);
+            sparkles.push(pet.body_center(self.pet_scale));
+        }
+        for pos in sparkles {
+            self.emit(SimEventKind::Sparkle, pos);
+        }
+    }
+
     /// Concise human-readable mood label for hover tooltips.
     pub fn pet_mood_label(pet: &Pet) -> &'static str {
         match pet.state {
@@ -3443,6 +3479,18 @@ mod tests {
         assert_eq!(w.pets[0].state, PetState::Jump);
         assert_eq!(w.pets[0].emote.unwrap().kind, Emote::Heart);
         assert_eq!(World::pet_mood_label(&w.pets[0]), "Flying");
+    }
+
+    #[test]
+    fn party_mode_wakes_pets_and_tosses_balls() {
+        let mut w = test_world(2, 1);
+        for p in &mut w.pets {
+            p.peek_timer = 0.0;
+            p.force_state(PetState::Sleep, 10.0);
+        }
+        w.trigger_party();
+        assert!(w.toys.len() >= 3, "party should toss multiple balls");
+        assert!(w.pets.iter().all(|p| p.state == PetState::Run));
     }
 
 }

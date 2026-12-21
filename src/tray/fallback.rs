@@ -13,5 +13,5 @@ impl Tray {
         None
     }
 
-    pub fn sync(&self, _config: &Config, _laser_on: bool) {}
+    pub fn sync(&self, _config: &Config, _laser_on: bool, _paused: bool) {}
 }

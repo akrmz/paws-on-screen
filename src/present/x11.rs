@@ -21,7 +21,6 @@ use x11rb::protocol::xproto::{
 };
 use x11rb::rust_connection::RustConnection;
 
-use super::clamp_regions;
 use crate::math::Rect;
 use crate::TRANSPARENT_KEY_RGB;
 
@@ -68,6 +67,7 @@ pub struct X11Presenter {
     green: ChannelShift,
     blue: ChannelShift,
     scratch: Vec<u8>,
+    regions_scratch: Vec<Rect>,
     shape_rects: Vec<xproto::Rectangle>,
     shape_sig: u64,
     shape_valid: bool,
@@ -144,6 +144,7 @@ impl X11Presenter {
             green: ChannelShift::from_mask(green_mask),
             blue: ChannelShift::from_mask(blue_mask),
             scratch: Vec::new(),
+            regions_scratch: Vec::with_capacity(32),
             shape_rects: Vec::new(),
             shape_sig: 0,
             shape_valid: false,
@@ -159,18 +160,28 @@ impl X11Presenter {
             self.size = (width, height);
         }
         let full = Rect::new(0, 0, width as i32, height as i32);
-        let regions: Vec<Rect> = if resized {
-            vec![full]
+        let mut clamped = std::mem::take(&mut self.regions_scratch);
+        clamped.clear();
+        if resized {
+            clamped.push(full);
         } else {
-            clamp_regions(regions, width, height)
-        };
-        if regions.is_empty() {
+            for r in regions {
+                if let Some(cr) = r.clamp_to_screen(width as i32, height as i32) {
+                    if cr.w > 0 && cr.h > 0 {
+                        clamped.push(cr);
+                    }
+                }
+            }
+        }
+        if clamped.is_empty() {
+            self.regions_scratch = clamped;
             return;
         }
 
-        for region in &regions {
+        for region in &clamped {
             self.put_region(frame, width as usize, region);
         }
+        self.regions_scratch = clamped;
         if !self.alpha {
             self.update_bounding_shape(frame, width as usize, height as usize);
         }

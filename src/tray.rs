@@ -20,6 +20,11 @@ pub const MENU_ID_CALL_PETS: &str = "call-pets";
 pub const MENU_ID_TOGGLE_MENU: &str = "toggle-menu";
 pub const MENU_ID_TOGGLE_TOOLTIPS: &str = "toggle-tooltips";
 pub const MENU_ID_TOGGLE_AUTO_PAUSE: &str = "toggle-auto-pause";
+pub const MENU_ID_PARTY_MODE: &str = "party-mode";
+pub const MENU_ID_TOGGLE_PAUSE: &str = "toggle-pause";
+pub const MENU_ID_CYCLE_SPEED: &str = "cycle-speed";
+pub const MENU_ID_TOGGLE_NAMES: &str = "toggle-names";
+pub const MENU_ID_RESET_CONFIG: &str = "reset-config";
 pub const MENU_ID_QUIT: &str = "quit";
 pub const MENU_ID_CATS_PREFIX: &str = "cats-";
 pub const MENU_ID_DOGS_PREFIX: &str = "dogs-";
@@ -49,6 +54,16 @@ pub enum TrayAction {
     ToggleTooltips,
     /// Toggle automatic pause/hide for fullscreen apps.
     ToggleAutoPause,
+    /// Freeze or resume simulation in place (0 FPS while paused, pets stay visible).
+    TogglePause,
+    /// Launch a joyful burst of balls + zoomies.
+    PartyMode,
+    /// Cycle speed preset: 0.5x -> 1.0x -> 1.5x -> 2.0x.
+    CycleSpeed,
+    /// Toggle cute names in hover mood pills.
+    ToggleNames,
+    /// Reset config to defaults.
+    ResetConfig,
     SetScale(u8),
     Quit,
 }
@@ -87,6 +102,11 @@ pub fn parse_menu_id(id: &str) -> Option<TrayAction> {
         MENU_ID_TOGGLE_MENU => Some(TrayAction::ToggleMenu),
         MENU_ID_TOGGLE_TOOLTIPS => Some(TrayAction::ToggleTooltips),
         MENU_ID_TOGGLE_AUTO_PAUSE => Some(TrayAction::ToggleAutoPause),
+        MENU_ID_PARTY_MODE => Some(TrayAction::PartyMode),
+        MENU_ID_TOGGLE_PAUSE => Some(TrayAction::TogglePause),
+        MENU_ID_CYCLE_SPEED => Some(TrayAction::CycleSpeed),
+        MENU_ID_TOGGLE_NAMES => Some(TrayAction::ToggleNames),
+        MENU_ID_RESET_CONFIG => Some(TrayAction::ResetConfig),
         MENU_ID_QUIT => Some(TrayAction::Quit),
         other => {
             if let Some(rest) = other.strip_prefix(MENU_ID_CATS_PREFIX) {
@@ -157,6 +177,11 @@ mod tests {
             (MENU_ID_TOGGLE_MENU, TrayAction::ToggleMenu),
             (MENU_ID_TOGGLE_TOOLTIPS, TrayAction::ToggleTooltips),
             (MENU_ID_TOGGLE_AUTO_PAUSE, TrayAction::ToggleAutoPause),
+            (MENU_ID_PARTY_MODE, TrayAction::PartyMode),
+            (MENU_ID_TOGGLE_PAUSE, TrayAction::TogglePause),
+            (MENU_ID_CYCLE_SPEED, TrayAction::CycleSpeed),
+            (MENU_ID_TOGGLE_NAMES, TrayAction::ToggleNames),
+            (MENU_ID_RESET_CONFIG, TrayAction::ResetConfig),
             (MENU_ID_QUIT, TrayAction::Quit),
         ];
         for (id, action) in cases {

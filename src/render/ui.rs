@@ -22,7 +22,7 @@ const DANGER_BG_RGB: u32 = 0x4A222D;
 const SHADOW_RGB: u32 = 0x121018;
 
 const PANEL_W: i32 = 216;
-const PANEL_H: i32 = 248;
+const PANEL_H: i32 = 276;
 const PAD: i32 = 10;
 
 /// Interactive action emitted when a quick-menu control is clicked.
@@ -276,7 +276,30 @@ impl QuickMenu {
             danger: false,
         });
 
-        // --- Row 5: Toggles ---
+        // --- Row 5: Party & Speed ---
+        y += 25;
+        let speed_label = match config.speed_percent {
+            0..=74 => "0.5x Calm",
+            75..=124 => "1.0x Norm",
+            125..=174 => "1.5x Fast",
+            _ => "2.0x Wild",
+        };
+        defs.push(ButtonDef {
+            rect: Rect::new(r.x + PAD, y, bw, 20),
+            action: MenuClick::Action(TrayAction::PartyMode),
+            label: "Party!",
+            active: false,
+            danger: false,
+        });
+        defs.push(ButtonDef {
+            rect: Rect::new(r.x + PAD + bw + 6, y, bw, 20),
+            action: MenuClick::Action(TrayAction::CycleSpeed),
+            label: speed_label,
+            active: config.speed_percent != 100,
+            danger: false,
+        });
+
+        // --- Row 6: Toggles ---
         y += 25;
         defs.push(ButtonDef {
             rect: Rect::new(r.x + PAD, y, bw, 20),

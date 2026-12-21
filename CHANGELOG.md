@@ -1,0 +1,45 @@
+# Changelog
+
+All notable changes to PawsOnScreen are documented in this file.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
+[Semantic Versioning](https://semver.org/).
+
+## [0.3.0] - 2026-12-21
+
+### Added
+- **Adorable pet names** (e.g. *Mochi*, *Luna*, *Milo*, *Poppy*) shown in hover pills — toggleable in tray & config (`show_pet_names`).
+- **Party Mode** (`party-mode` in tray & Quick Menu): wakes pets, triggers joyful zoomies with sparkles, and tosses a shower of balls.
+- **Activity speed presets** (`0.5x` Calm, `1.0x` Normal, `1.5x` Lively, `2.0x` Wild) persisted in `config.toml` (`speed_percent`).
+- **Pause Motion (0% CPU)** toggle to freeze pets in place without hiding them.
+- **Reset to Defaults** action in the tray menu.
+- **CLI flags:** `--help`, `--version`, `--cats`, `--dogs`, `--scale`, `--speed`, `--hidden`, `--reset-config`.
+- **Optional autostart checkbox** in the Windows installer (unchecked by default, clean HKCU Run entry).
+- **Community & security docs:** `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, GitHub issue templates, PR template, and Dependabot config.
+
+### Security
+- Replaced the Unix `/tmp` single-instance socket with an exclusive `flock` opened with `O_NOFOLLOW | O_CLOEXEC` (mode `0o600`) inside a per-user directory.
+- Hardened config loading (`64 KB` cap, regular-file check) and switched saves to atomic temp-file + `sync_all` + `rename` (mode `0o600` on Unix).
+
+### Performance
+- Eliminated per-frame `Vec` allocations across `SoftPresenter`, `X11Presenter`, and `WaylandPresenter`.
+- Added a fast single-pass stack mask in `Canvas::blit_outlined` (eliminates 4× redundant LUT lookups per edge cell).
+- Added a fast FNV-1a damage checksum so identical quiet frames (e.g. sleeping pets between breathing ticks) skip OS blitting entirely.
+
+## [0.2.2] - 2026-12-21
+
+### Fixed
+- Fixed translucent / washed-out white pets on Windows 11 by disabling `winit`'s `DwmEnableBlurBehindWindow` (`with_transparent(!cfg!(windows))`), explicitly clearing blur-behind, and stamping `0xFF` alpha onto all non-key pixels in `SoftPresenter`.
+
+## [0.2.1] - 2026-12-21
+
+### Added
+- Native pure Wayland `wl_shm::Format::Argb8888` presenter (eliminates black background without XWayland).
+- X11 exact visual `(red_mask, green_mask, blue_mask)` channel packing and macOS `kCGColorSpaceSRGB` tagging for accurate colors across monitors.
+- Floating pixel-art Quick Menu (right-click any pet or `Ctrl+Alt+M`) with built-in 5×7 bitmap font.
+- Hover breed & mood tags, double-click joyful hops, `Call All Pets` (`Ctrl+Alt+C`), upward throw velocity, and dynamic tray hotkey labels.
+- 3 new breeds (Russian Blue, Cream, Beagle) and fixed complete 3D shading ramps for all dog breeds.
+- Crisp 1px dark-ink outer contour (`Canvas::blit_outlined`), filled 54 dog face holes, richer pale fur & particle contrast for white backgrounds, bouncy gaits, dust puffs, and curious look-arounds.
+- Upgraded CI (`-D warnings`, 4 targets, binary size summary, artifact uploads) and Release workflows.
+
+## [0.1.0] - Initial Release
+- Pure-Rust desktop pet companion with 32×32 pixel-art cats & dogs, toys, critters, window perching, fullscreen auto-pause, tray icon, and global hotkeys.

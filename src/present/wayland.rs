@@ -21,7 +21,6 @@ use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
 use winit::raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
 use winit::window::Window;
 
-use super::clamp_regions;
 use crate::math::Rect;
 use crate::TRANSPARENT_KEY_RGB;
 
@@ -223,6 +222,7 @@ pub struct WaylandPresenter {
     globals: WlGlobals,
     surface: wl_surface::WlSurface,
     shm_buf: Option<ShmSurface>,
+    regions_scratch: Vec<Rect>,
 }
 
 impl WaylandPresenter {
@@ -280,6 +280,7 @@ impl WaylandPresenter {
             globals,
             surface,
             shm_buf: None,
+            regions_scratch: Vec::with_capacity(32),
         })
     }
 
@@ -313,12 +314,21 @@ impl WaylandPresenter {
         let stride = w as usize;
 
         let full = Rect::new(0, 0, w, h);
-        let clamped: Vec<Rect> = if resized {
-            vec![full]
+        let mut clamped = std::mem::take(&mut self.regions_scratch);
+        clamped.clear();
+        if resized {
+            clamped.push(full);
         } else {
-            clamp_regions(regions, width, height)
-        };
+            for r in regions {
+                if let Some(cr) = r.clamp_to_screen(w, h) {
+                    if cr.w > 0 && cr.h > 0 {
+                        clamped.push(cr);
+                    }
+                }
+            }
+        }
         if clamped.is_empty() {
+            self.regions_scratch = clamped;
             return;
         }
 
@@ -343,6 +353,7 @@ impl WaylandPresenter {
                 self.surface.damage(r.x, r.y, r.w, r.h);
             }
         }
+        self.regions_scratch = clamped;
 
         self.surface.attach(Some(&buf.buffer), 0, 0);
         self.surface.set_opaque_region(None);

@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest a new pet behavior, breed, toy, or improvement
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Describe your idea
+      description: What would you like PawsOnScreen to do?
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Why would this be useful?
+      description: Any extra context, examples, or mockups.

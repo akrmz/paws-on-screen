@@ -24,6 +24,7 @@ use paws_on_screen::platform::{overlay_for, Overlay, ScreenMetrics, SingleInstan
 use paws_on_screen::present::Presenter;
 use paws_on_screen::render::ui::{MenuClick, QuickMenu};
 use paws_on_screen::render::{merge_damage, Renderer};
+use paws_on_screen::sim::pet::default_pet_name;
 use paws_on_screen::sim::{CursorInput, Perch, World, FIXED_DT};
 use paws_on_screen::tray::{Tray, TrayAction, TrayEvent};
 
@@ -68,12 +69,14 @@ struct Running {
     last_hour_poll: Instant,
     applied_visible: bool,
     fullscreen_pause: bool,
+    user_paused: bool,
     click_through: bool,
     prev_left_down: bool,
     prev_right_down: bool,
     last_left_click: Option<(Instant, Vec2)>,
     hover_pet_id: Option<u32>,
     hover_time: f32,
+    last_frame_sig: u64,
     last_dirty: Vec<Rect>,
     damage_scratch: Vec<Rect>,
 }
@@ -183,6 +186,7 @@ impl Running {
         pos: Vec2,
         inside: bool,
         dt: f32,
+        show_names: bool,
     ) -> Option<(String, i32, i32)> {
         if !inside || self.quick_menu.open || self.world.laser_on {
             self.hover_pet_id = None;
@@ -206,9 +210,15 @@ impl Running {
         }
         let breed = pet.species.breed_name(pet.breed);
         let mood = World::pet_mood_label(pet);
+        let label = if show_names {
+            let name = default_pet_name(pet.species, pet.id);
+            format!("{name} \u{00B7} {breed} \u{00B7} {mood}")
+        } else {
+            format!("{breed} \u{00B7} {mood}")
+        };
         let s = self.world.scale_f();
         let top_y = (pet.pos.y - pet.sprite_size() * s).round() as i32;
-        Some((format!("{breed} \u{00B7} {mood}"), pet.pos.x.round() as i32, top_y))
+        Some((label, pet.pos.x.round() as i32, top_y))
     }
 }
 
@@ -227,11 +237,11 @@ impl App {
 
     fn sync_tray(&self) {
         if let Some(tray) = &self.tray {
-            let laser_on = self
+            let (laser_on, paused) = self
                 .running
                 .as_ref()
-                .is_some_and(|run| run.world.laser_on);
-            tray.sync(&self.config, laser_on);
+                .map_or((false, false), |run| (run.world.laser_on, run.user_paused));
+            tray.sync(&self.config, laser_on, paused);
         }
     }
 
@@ -282,6 +292,49 @@ impl App {
                     if !self.config.auto_pause_fullscreen {
                         run.set_fullscreen_pause(false, self.config.visible);
                     }
+                    run.next_frame = Instant::now();
+                }
+            }
+            TrayAction::TogglePause => {
+                if let Some(run) = self.running.as_mut() {
+                    run.user_paused = !run.user_paused;
+                    run.last_tick = Instant::now();
+                    run.accumulator = 0.0;
+                    if !run.user_paused {
+                        run.next_frame = run.last_tick;
+                    }
+                }
+            }
+            TrayAction::PartyMode => {
+                if let Some(run) = self.running.as_mut() {
+                    run.user_paused = false;
+                    run.world.trigger_party();
+                    run.next_frame = Instant::now();
+                }
+            }
+            TrayAction::CycleSpeed => {
+                self.config.speed_percent = self.config.next_speed_preset();
+                self.save_config();
+                if let Some(run) = self.running.as_mut() {
+                    run.next_frame = Instant::now();
+                }
+            }
+            TrayAction::ToggleNames => {
+                self.config.show_pet_names = !self.config.show_pet_names;
+                self.save_config();
+                if let Some(run) = self.running.as_mut() {
+                    run.next_frame = Instant::now();
+                }
+            }
+            TrayAction::ResetConfig => {
+                self.config = Config::default();
+                self.save_config();
+                if let Some(run) = self.running.as_mut() {
+                    run.user_paused = false;
+                    run.world.set_focus_mode(self.config.focus_mode);
+                    run.world.set_scale(self.config.scale);
+                    run.world.sync_population(self.config.cats, self.config.dogs);
+                    run.update_visibility(self.config.visible);
                     run.next_frame = Instant::now();
                 }
             }
@@ -384,6 +437,13 @@ impl App {
             return;
         }
 
+        // User-paused: keep pets visible where they stand at 0 FPS / ~0% CPU.
+        if run.user_paused && !run.quick_menu.open {
+            run.last_tick = now;
+            event_loop.set_control_flow(ControlFlow::Wait);
+            return;
+        }
+
         if now < run.next_frame {
             event_loop.set_control_flow(ControlFlow::WaitUntil(run.next_frame));
             return;
@@ -466,15 +526,18 @@ impl App {
             left_down: feed_left_down,
             inside: sample.inside,
         };
-        run.accumulator += dt;
-        let mut steps = 0u32;
-        while run.accumulator >= FIXED_DT && steps < MAX_STEPS_PER_FRAME {
-            run.world.update(FIXED_DT, input);
-            run.accumulator -= FIXED_DT;
-            steps += 1;
-        }
-        if steps == MAX_STEPS_PER_FRAME {
-            run.accumulator = 0.0;
+        if !run.user_paused {
+            let speed = self.config.speed_factor();
+            run.accumulator += dt * speed;
+            let mut steps = 0u32;
+            while run.accumulator >= FIXED_DT && steps < MAX_STEPS_PER_FRAME {
+                run.world.update(FIXED_DT, input);
+                run.accumulator -= FIXED_DT;
+                steps += 1;
+            }
+            if steps == MAX_STEPS_PER_FRAME {
+                run.accumulator = 0.0;
+            }
         }
 
         let want_capture = run.quick_menu.open || run.world.wants_pointer_capture(cursor_pos);
@@ -482,7 +545,7 @@ impl App {
 
         // ---- render + present --------------------------------------------
         let tooltip = if self.config.show_mood_tooltips {
-            run.update_hover_tooltip(cursor_pos, sample.inside, dt)
+            run.update_hover_tooltip(cursor_pos, sample.inside, dt, self.config.show_pet_names)
         } else {
             run.hover_pet_id = None;
             run.hover_time = 0.0;
@@ -503,12 +566,16 @@ impl App {
         damage.extend_from_slice(run.renderer.dirty_rects());
         merge_damage(&mut damage);
         if !damage.is_empty() {
-            run.presenter.present(
-                run.renderer.frame(),
-                run.renderer.width(),
-                run.renderer.height(),
-                &damage,
-            );
+            let sig = damage_signature(run.renderer.frame(), run.renderer.width(), &damage);
+            if sig != run.last_frame_sig {
+                run.last_frame_sig = sig;
+                run.presenter.present(
+                    run.renderer.frame(),
+                    run.renderer.width(),
+                    run.renderer.height(),
+                    &damage,
+                );
+            }
         }
         run.last_dirty.clear();
         run.last_dirty.extend_from_slice(run.renderer.dirty_rects());
@@ -646,12 +713,14 @@ impl App {
             last_hour_poll: now,
             applied_visible: want_visible && !fullscreen_pause,
             fullscreen_pause,
+            user_paused: false,
             click_through: true,
             prev_left_down: false,
             prev_right_down: false,
             last_left_click: None,
             hover_pet_id: None,
             hover_time: 0.0,
+            last_frame_sig: 0,
             last_dirty: vec![Rect::new(
                 0,
                 0,
@@ -742,7 +811,100 @@ impl ApplicationHandler<UserEvent> for App {
     }
 }
 
+/// Cheap FNV-1a checksum over the damaged pixel boxes so identical quiet
+/// frames (e.g. sleeping pets between breathing ticks) skip OS blitting.
+fn damage_signature(frame: &[u32], width: u32, damage: &[Rect]) -> u64 {
+    let stride = width as usize;
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for r in damage {
+        let Some(cr) = r.clamp_to_screen(width as i32, (frame.len() / stride.max(1)) as i32) else {
+            continue;
+        };
+        hash = (hash ^ cr.x as u64).wrapping_mul(0x0000_0100_0000_01b3);
+        hash = (hash ^ cr.y as u64).wrapping_mul(0x0000_0100_0000_01b3);
+        hash = (hash ^ cr.w as u64).wrapping_mul(0x0000_0100_0000_01b3);
+        hash = (hash ^ cr.h as u64).wrapping_mul(0x0000_0100_0000_01b3);
+        // Stride by 2 rows/cols for ultra-low cost while catching every pose change.
+        let mut y = cr.y;
+        while y < cr.bottom() {
+            let row = y as usize * stride;
+            let mut x = cr.x;
+            while x < cr.right() {
+                if let Some(&px) = frame.get(row + x as usize) {
+                    hash = (hash ^ px as u64).wrapping_mul(0x0000_0100_0000_01b3);
+                }
+                x += 2;
+            }
+            y += 2;
+        }
+    }
+    hash
+}
+
+/// Apply safe, strictly validated command-line flags. Returns `false` if the
+/// process should exit cleanly (e.g. `--help` or `--version`).
+fn apply_cli_args(cfg: &mut Config) -> bool {
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "-h" | "--help" => {
+                println!(
+                    "PawsOnScreen v{}\n\
+                     Tiny native desktop pets in pure Rust.\n\n\
+                     Options:\n\
+                       --cats <0-12>        Override cat count for this session\n\
+                       --dogs <0-12>        Override dog count for this session\n\
+                       --scale <1-3>        Override pixel-art scale\n\
+                       --speed <50-200>     Override speed percent (100 = normal)\n\
+                       --hidden             Start hidden in the tray\n\
+                       --reset-config       Reset saved config to defaults\n\
+                       -v, --version        Print version and exit\n\
+                       -h, --help           Show this help and exit",
+                    env!("CARGO_PKG_VERSION")
+                );
+                return false;
+            }
+            "-v" | "--version" => {
+                println!("paws-on-screen {}", env!("CARGO_PKG_VERSION"));
+                return false;
+            }
+            "--reset-config" => {
+                *cfg = Config::default();
+                config::save_config(cfg);
+            }
+            "--hidden" => cfg.visible = false,
+            "--cats" => {
+                if let Some(v) = args.next().and_then(|s| s.parse::<u8>().ok()) {
+                    cfg.cats = v.min(config::MAX_PETS_PER_SPECIES);
+                }
+            }
+            "--dogs" => {
+                if let Some(v) = args.next().and_then(|s| s.parse::<u8>().ok()) {
+                    cfg.dogs = v.min(config::MAX_PETS_PER_SPECIES);
+                }
+            }
+            "--scale" => {
+                if let Some(v) = args.next().and_then(|s| s.parse::<u8>().ok()) {
+                    cfg.scale = v.clamp(config::MIN_SCALE, config::MAX_SCALE);
+                }
+            }
+            "--speed" => {
+                if let Some(v) = args.next().and_then(|s| s.parse::<u16>().ok()) {
+                    cfg.speed_percent = v.clamp(50, 200);
+                }
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
 fn main() {
+    let mut cfg = config::load_config();
+    if !apply_cli_args(&mut cfg) {
+        return;
+    }
+
     let Some(guard) = SingleInstanceGuard::acquire() else {
         eprintln!("PawsOnScreen: another instance is already running.");
         return;
@@ -759,7 +921,7 @@ fn main() {
     let proxy = event_loop.create_proxy();
 
     let mut app = App {
-        config: config::load_config(),
+        config: cfg,
         running: None,
         tray: None,
         proxy,

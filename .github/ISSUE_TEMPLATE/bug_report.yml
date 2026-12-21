@@ -1,0 +1,48 @@
+name: Bug report
+description: Report a crash, visual glitch, or unexpected behavior
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting a bug! Please fill out the details below so we can reproduce it quickly.
+  - type: input
+    id: version
+    attributes:
+      label: PawsOnScreen version
+      placeholder: e.g. v0.3.0
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System / Session
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux (X11)
+        - Linux (Wayland / XWayland)
+        - Linux (pure Wayland)
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the issue clearly (screenshots help a lot for visual bugs!).
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Launch PawsOnScreen
+        2. Open ...
+        3. See ...
+  - type: input
+    id: display
+    attributes:
+      label: Display setup (optional)
+      placeholder: e.g. 1920x1080 125% scaling, dual monitor, light/dark wallpaper

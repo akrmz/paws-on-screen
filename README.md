@@ -9,7 +9,7 @@
   <a href="https://github.com/akrmz/paws-on-screen/releases/latest"><img src="https://img.shields.io/github/v/release/akrmz/paws-on-screen?label=release&logo=github" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blueviolet" alt="Platforms: Windows, macOS, Linux">
   <img src="https://img.shields.io/badge/rust-1.92%2B-orange?logo=rust&logoColor=white" alt="Rust 1.92+">
-  <img src="https://img.shields.io/badge/tests-88%20passing-brightgreen" alt="88 tests passing">
+  <img src="https://img.shields.io/badge/tests-90%20passing-brightgreen" alt="90 tests passing">
   <img src="https://img.shields.io/badge/binary-~765%20KB-informational" alt="Binary size: about 765 KB">
   <a href="#license"><img src="https://img.shields.io/github/license/akrmz/paws-on-screen?color=green" alt="License: MIT"></a>
   <a href="https://github.com/akrmz/paws-on-screen/releases"><img src="https://img.shields.io/github/downloads/akrmz/paws-on-screen/total?label=downloads&logo=github" alt="Total downloads"></a>
@@ -36,7 +36,9 @@
   - Every breed defines a complete harmonious 3D shading ramp (`o`, `k`, `s`, `b`, `d`, `t`, `f`, `a`, `i`) — including fixed Husky, Golden, and Shiba ramps — verified by unit tests against transparent-key collisions.
 - **Ultra-light on CPU & RAM.** One stripped native executable (~765 KB on Windows), zero webviews, zero external assets, zero per-frame allocations on hot paths, precomputed contact shadow lookup, adaptive **30 / 10 / 0 FPS** pacing, and dirty-rect blitting.
 - **Click-through & focus-safe.** Empty pixels pass clicks straight to the desktop. Never steals focus from your editor, terminal, or game.
-- **Floating pixel-art Quick Menu & hover mood tags.** Right-click any pet (or press `Ctrl+Alt+M`) on Windows, Linux, or macOS — zero extra UI frameworks.
+- **Floating pixel-art Quick Menu & hover name/mood tags.** Right-click any pet (or press `Ctrl+Alt+M`) on Windows, Linux, or macOS — zero extra UI frameworks.
+- **Party Mode, Pause & Speed presets.** Launch a ball shower (`Party!`), freeze motion at **0% CPU**, or tune speed between `0.5x` Calm, `1.0x` Normal, `1.5x` Lively, and `2.0x` Wild.
+- **Security-first & zero telemetry.** No network access, atomic `64 KB`-capped config storage, hardened Unix `flock` (`O_NOFOLLOW | O_CLOEXEC`, `0o600`), optional per-user Windows autostart, and `SHA256SUMS` on every release.
 
 ## Download
 
@@ -58,6 +60,8 @@ Pushing a `v*` tag builds and publishes all packages automatically via GitHub Ac
 cargo build --release
 ./target/release/paws-on-screen        # Windows: .\target\release\paws-on-screen.exe
 ```
+
+Useful CLI flags: `--cats <0-12>`, `--dogs <0-12>`, `--scale <1-3>`, `--speed <50-200>`, `--hidden`, `--reset-config`, `--version`, `--help`.
 
 Requires **Rust 1.92+**. No C compiler, no GTK/`-dev` headers, and no external asset downloads.
 
@@ -123,7 +127,9 @@ scale = 2                      # 1, 2 or 3
 focus_mode = false
 visible = true
 auto_pause_fullscreen = true   # pause & hide over fullscreen apps
-show_mood_tooltips = true      # show breed & mood pill on hover
+show_mood_tooltips = true      # show name, breed & mood pill on hover
+show_pet_names = true          # include cute names (Mochi, Milo, Luna, ...)
+speed_percent = 100            # 50 (Calm), 100 (Normal), 150 (Lively), 200 (Wild)
 
 [hotkeys]
 toggle_visible = "Ctrl+Alt+P"
@@ -154,7 +160,7 @@ packaging/             Inno Setup Windows installer & Linux .desktop entry
 ## Verification
 
 ```sh
-cargo test                                                        # 88 unit tests
+cargo test                                                        # 90 unit tests
 cargo clippy --all-targets -- -D warnings                         # Windows
 cargo clippy --target x86_64-unknown-linux-gnu --all-targets      # Linux
 cargo clippy --target aarch64-apple-darwin --all-targets          # macOS
@@ -168,6 +174,7 @@ Created and maintained by **[@akrmz](https://github.com/akrmz)**.
 - **Repository:** https://github.com/akrmz/paws-on-screen
 - **Releases:** https://github.com/akrmz/paws-on-screen/releases
 - **Issues & feedback:** https://github.com/akrmz/paws-on-screen/issues
+- **Changelog:** [CHANGELOG.md](CHANGELOG.md) · **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) · **Security:** [SECURITY.md](SECURITY.md)
 
 ## License
 

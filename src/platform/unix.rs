@@ -1,76 +1,78 @@
-//! Shared Unix helpers: single-instance socket and local time.
+//! Shared Unix helpers: hardened single-instance file lock and local time.
 
-use std::fs;
-use std::os::unix::net::{UnixListener, UnixStream};
+use std::fs::{self, File, OpenOptions};
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::PathBuf;
 
-/// Owns a Unix-domain socket for the lifetime of the process so a second
-/// launch exits immediately. Stale sockets left by a crash are reclaimed.
+/// Owns an exclusive non-blocking `flock` for the lifetime of the process so
+/// a second launch exits immediately. Unlike a world-writable `/tmp` socket,
+/// this uses a private `0o600` lock file with `O_NOFOLLOW | O_CLOEXEC` and
+/// avoids leaving stale sockets after crashes.
 pub struct SingleInstanceGuard {
-    path: Option<PathBuf>,
-    _listener: Option<UnixListener>,
+    _file: Option<File>,
 }
 
 impl SingleInstanceGuard {
     pub fn acquire() -> Option<Self> {
-        let path = socket_path();
-        match UnixListener::bind(&path) {
-            Ok(listener) => Some(Self {
-                path: Some(path),
-                _listener: Some(listener),
-            }),
-            Err(err) if err.kind() == std::io::ErrorKind::AddrInUse => {
-                if UnixStream::connect(&path).is_ok() {
-                    // A live instance is listening on it.
-                    return None;
-                }
-                // Stale socket from a previous crash: remove and retry once.
-                let _ = fs::remove_file(&path);
-                match UnixListener::bind(&path) {
-                    Ok(listener) => Some(Self {
-                        path: Some(path),
-                        _listener: Some(listener),
-                    }),
-                    Err(err) => {
-                        eprintln!("PawsOnScreen: single-instance socket unavailable: {err}");
-                        Some(Self {
-                            path: None,
-                            _listener: None,
-                        })
-                    }
-                }
+        let Some(path) = lock_path() else {
+            return Some(Self { _file: None });
+        };
+        let mut opts = OpenOptions::new();
+        opts.read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC);
+
+        let Ok(file) = opts.open(&path) else {
+            // Never refuse to start solely because a lock file cannot be opened.
+            return Some(Self { _file: None });
+        };
+
+        // Ensure the lock file is a regular file owned by the current user.
+        if let Ok(meta) = file.metadata() {
+            let uid = unsafe { libc::getuid() };
+            if !meta.is_file() || meta.uid() != uid {
+                return Some(Self { _file: None });
             }
-            Err(err) => {
-                // Never refuse to start just because the lock could not be made.
-                eprintln!("PawsOnScreen: single-instance socket unavailable: {err}");
-                Some(Self {
-                    path: None,
-                    _listener: None,
-                })
-            }
+        }
+
+        // SAFETY: `file` is a valid open descriptor owned by this struct.
+        let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+        if rc == 0 {
+            Some(Self { _file: Some(file) })
+        } else {
+            None
         }
     }
 }
 
-impl Drop for SingleInstanceGuard {
-    fn drop(&mut self) {
-        if let Some(path) = self.path.take() {
-            let _ = fs::remove_file(path);
-        }
-    }
-}
-
-fn socket_path() -> PathBuf {
+fn lock_path() -> Option<PathBuf> {
     let uid = unsafe { libc::getuid() };
-    // AF_UNIX paths are limited to ~104 bytes, so only use XDG_RUNTIME_DIR when
-    // it is short enough; otherwise fall back to /tmp.
-    if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") {
-        let candidate = PathBuf::from(&dir).join("paws-on-screen.sock");
-        if candidate.as_os_str().len() < 90 {
-            return candidate;
+    // Prefer XDG_RUNTIME_DIR (already per-user mode 0700).
+    if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR").filter(|d| !d.is_empty()) {
+        let dir_path = PathBuf::from(dir);
+        if let Ok(meta) = fs::metadata(&dir_path) {
+            if meta.is_dir() && meta.uid() == uid {
+                return Some(dir_path.join("paws-on-screen.lock"));
+            }
         }
     }
-    PathBuf::from(format!("/tmp/paws-on-screen-{uid}.sock"))
+    // Fall back to a private per-user directory inside /tmp (mode 0700).
+    let dir = PathBuf::from(format!("/tmp/paws-on-screen-{uid}"));
+    if !dir.exists() {
+        let _ = fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&dir);
+    }
+    let meta = fs::symlink_metadata(&dir).ok()?;
+    if !meta.is_dir() || meta.uid() != uid {
+        return None;
+    }
+    Some(dir.join("instance.lock"))
 }
 
 /// Local wall-clock hour (0..23), used to pick evening fireflies.

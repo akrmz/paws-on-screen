@@ -33,6 +33,23 @@ pub const DOG_BREED_NAMES: [&str; 5] = [
     "Beagle",
 ];
 
+pub const CAT_NAMES: [&str; 12] = [
+    "Mochi", "Luna", "Oliver", "Willow", "Pepper", "Bean",
+    "Biscuit", "Miso", "Cleo", "Pumpkin", "Pebble", "Noodle",
+];
+pub const DOG_NAMES: [&str; 12] = [
+    "Milo", "Poppy", "Bruno", "Daisy", "Barnaby", "Rusty",
+    "Scout", "Buddy", "Waffle", "Pippa", "Teddy", "Maple",
+];
+
+/// Deterministic adorable name assigned to a pet by its species and ID.
+pub fn default_pet_name(species: Species, id: u32) -> &'static str {
+    match species {
+        Species::Cat => CAT_NAMES[(id as usize) % CAT_NAMES.len()],
+        Species::Dog => DOG_NAMES[(id as usize) % DOG_NAMES.len()],
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Species {
     Cat,

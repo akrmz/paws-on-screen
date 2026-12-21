@@ -248,13 +248,28 @@ impl<'a> Canvas<'a> {
         let alpha_mask = self.mode.alpha_mask();
         let w = self.width as usize;
 
-        let is_solid = |r: usize, c: usize| -> bool {
-            let b = pattern[r].as_bytes()[c];
-            b != b'.' && b != b' ' && lookup[b as usize] != 0
-        };
-        let is_outline_role = |r: usize, c: usize| -> bool {
-            let b = pattern[r].as_bytes()[c];
-            b == b'o'
+        // Fast single-pass stack mask for 32x32 (or smaller) sprites: avoids
+        // 4x redundant LUT lookups per empty neighbor inside the blit loop.
+        // 0 = empty, 1 = non-outline solid (needs dark ink border), 2 = outline (`o`).
+        let mut kind = [0u8; 32 * 32];
+        let use_mask = rows <= 32 && cols <= 32;
+        if use_mask {
+            for (r, row) in pattern.iter().enumerate() {
+                for (c, &b) in row.as_bytes().iter().enumerate() {
+                    if b != b'.' && b != b' ' && lookup[b as usize] != 0 {
+                        kind[r * cols + c] = if b == b'o' { 2 } else { 1 };
+                    }
+                }
+            }
+        }
+
+        let is_non_outline_solid = |r: usize, c: usize| -> bool {
+            if use_mask {
+                kind[r * cols + c] == 1
+            } else {
+                let b = pattern[r].as_bytes()[c];
+                b != b'.' && b != b' ' && b != b'o' && lookup[b as usize] != 0
+            }
         };
 
         for (row_idx, row) in pattern.iter().enumerate() {
@@ -277,10 +292,10 @@ impl<'a> Canvas<'a> {
                 } else {
                     // Draw a crisp dark outline on empty cells touching any
                     // non-outline solid pixel (4-connected).
-                    let touch = (row_idx > 0 && is_solid(row_idx - 1, col_idx) && !is_outline_role(row_idx - 1, col_idx))
-                        || (row_idx + 1 < rows && is_solid(row_idx + 1, col_idx) && !is_outline_role(row_idx + 1, col_idx))
-                        || (col_idx > 0 && is_solid(row_idx, col_idx - 1) && !is_outline_role(row_idx, col_idx - 1))
-                        || (col_idx + 1 < cols && is_solid(row_idx, col_idx + 1) && !is_outline_role(row_idx, col_idx + 1));
+                    let touch = (row_idx > 0 && is_non_outline_solid(row_idx - 1, col_idx))
+                        || (row_idx + 1 < rows && is_non_outline_solid(row_idx + 1, col_idx))
+                        || (col_idx > 0 && is_non_outline_solid(row_idx, col_idx - 1))
+                        || (col_idx + 1 < cols && is_non_outline_solid(row_idx, col_idx + 1));
                     if !touch {
                         continue;
                     }

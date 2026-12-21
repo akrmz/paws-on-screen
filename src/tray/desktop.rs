@@ -25,8 +25,9 @@ use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 use crate::config::{Config, HotkeyBinding, MAX_PETS_PER_SPECIES, MAX_SCALE, MIN_SCALE};
 use crate::tray::{
     hotkey_bindings, menu_id_for_cats, menu_id_for_dogs, menu_id_for_scale, parse_menu_id,
-    TrayAction, TrayEvent, MENU_ID_CALL_PETS, MENU_ID_DROP_TREATS, MENU_ID_FOCUS_MODE,
-    MENU_ID_LASER, MENU_ID_QUIT, MENU_ID_TOGGLE_AUTO_PAUSE, MENU_ID_TOGGLE_MENU,
+    TrayAction, TrayEvent, MENU_ID_CALL_PETS, MENU_ID_CYCLE_SPEED, MENU_ID_DROP_TREATS,
+    MENU_ID_FOCUS_MODE, MENU_ID_LASER, MENU_ID_PARTY_MODE, MENU_ID_QUIT, MENU_ID_RESET_CONFIG,
+    MENU_ID_TOGGLE_AUTO_PAUSE, MENU_ID_TOGGLE_MENU, MENU_ID_TOGGLE_NAMES, MENU_ID_TOGGLE_PAUSE,
     MENU_ID_TOGGLE_TOOLTIPS, MENU_ID_TOGGLE_VISIBLE, MENU_ID_TOSS_BALL, MENU_ID_TOSS_TENNIS,
     MENU_ID_TOSS_YARN,
 };
@@ -38,10 +39,14 @@ pub struct Tray {
     toggle_item: MenuItem,
     quick_menu_item: MenuItem,
     call_item: MenuItem,
+    party_item: MenuItem,
+    pause_item: CheckMenuItem,
     focus_item: CheckMenuItem,
     laser_item: CheckMenuItem,
     ball_item: MenuItem,
+    speed_item: MenuItem,
     tooltips_item: CheckMenuItem,
+    names_item: CheckMenuItem,
     autopause_item: CheckMenuItem,
     cats_items: Vec<CheckMenuItem>,
     dogs_items: Vec<CheckMenuItem>,
@@ -79,6 +84,14 @@ impl Tray {
             MENU_ID_CALL_PETS,
             format!("Call All Pets ({})", config.hotkeys.call_pets),
             true,
+            None,
+        );
+        let party_item = MenuItem::with_id(MENU_ID_PARTY_MODE, "Party Mode (ball shower)", true, None);
+        let pause_item = CheckMenuItem::with_id(
+            MENU_ID_TOGGLE_PAUSE,
+            "Pause Motion (0% CPU)",
+            true,
+            false,
             None,
         );
         let focus_item = CheckMenuItem::with_id(
@@ -157,11 +170,24 @@ impl Tray {
             scale_items.push(item);
         }
 
+        let speed_item = MenuItem::with_id(
+            MENU_ID_CYCLE_SPEED,
+            speed_label(config.speed_percent),
+            true,
+            None,
+        );
         let tooltips_item = CheckMenuItem::with_id(
             MENU_ID_TOGGLE_TOOLTIPS,
             "Show Breed & Mood Tags",
             true,
             config.show_mood_tooltips,
+            None,
+        );
+        let names_item = CheckMenuItem::with_id(
+            MENU_ID_TOGGLE_NAMES,
+            "Show Pet Names",
+            true,
+            config.show_pet_names,
             None,
         );
         let autopause_item = CheckMenuItem::with_id(
@@ -171,8 +197,16 @@ impl Tray {
             config.auto_pause_fullscreen,
             None,
         );
+        let reset_item = MenuItem::with_id(MENU_ID_RESET_CONFIG, "Reset to Defaults", true, None);
         let prefs_menu = Submenu::with_id("prefs", "Options", true);
-        let _ = prefs_menu.append_items(&[&tooltips_item, &autopause_item]);
+        let _ = prefs_menu.append_items(&[
+            &speed_item,
+            &tooltips_item,
+            &names_item,
+            &autopause_item,
+            &PredefinedMenuItem::separator(),
+            &reset_item,
+        ]);
 
         let quit_item = MenuItem::with_id(MENU_ID_QUIT, "Quit PawsOnScreen", true, None);
 
@@ -180,6 +214,8 @@ impl Tray {
             &toggle_item,
             &quick_menu_item,
             &call_item,
+            &party_item,
+            &pause_item,
             &focus_item,
             &PredefinedMenuItem::separator(),
             &cats_menu,
@@ -262,10 +298,14 @@ impl Tray {
             toggle_item,
             quick_menu_item,
             call_item,
+            party_item,
+            pause_item,
             focus_item,
             laser_item,
             ball_item,
+            speed_item,
             tooltips_item,
+            names_item,
             autopause_item,
             cats_items,
             dogs_items,
@@ -276,7 +316,7 @@ impl Tray {
     }
 
     /// Refresh check marks and dynamic hotkey labels after config or world changes.
-    pub fn sync(&self, config: &Config, laser_on: bool) {
+    pub fn sync(&self, config: &Config, laser_on: bool, paused: bool) {
         self.toggle_item
             .set_text(visibility_label(config.visible, &config.hotkeys.toggle_visible));
         self.quick_menu_item
@@ -287,9 +327,13 @@ impl Tray {
             .set_text(format!("Toss Ball ({})", config.hotkeys.toss_ball));
         self.laser_item
             .set_text(format!("Laser Pointer ({})", config.hotkeys.toggle_laser));
+        self.speed_item.set_text(speed_label(config.speed_percent));
+        self.party_item.set_enabled(!config.focus_mode);
+        self.pause_item.set_checked(paused);
         self.focus_item.set_checked(config.focus_mode);
         self.laser_item.set_checked(laser_on);
         self.tooltips_item.set_checked(config.show_mood_tooltips);
+        self.names_item.set_checked(config.show_pet_names);
         self.autopause_item.set_checked(config.auto_pause_fullscreen);
         for (n, item) in self.cats_items.iter().enumerate() {
             item.set_checked(n as u8 == config.cats);
@@ -309,6 +353,16 @@ impl Drop for Tray {
             let _ = manager.unregister_all(&self.registered);
         }
     }
+}
+
+fn speed_label(percent: u16) -> String {
+    let tag = match percent {
+        0..=74 => "Calm (0.5x)",
+        75..=124 => "Normal (1.0x)",
+        125..=174 => "Lively (1.5x)",
+        _ => "Wild (2.0x)",
+    };
+    format!("Speed: {tag}")
 }
 
 fn visibility_label(visible: bool, hotkey: &str) -> String {

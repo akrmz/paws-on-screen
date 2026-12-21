@@ -1,12 +1,17 @@
 //! Persistent user settings, stored as TOML in the OS config directory.
 
 use serde::{Deserialize, Serialize};
-use std::fs;
+use std::fs::{self, File};
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 pub const MAX_PETS_PER_SPECIES: u8 = 12;
 pub const MIN_SCALE: u8 = 1;
 pub const MAX_SCALE: u8 = 3;
+/// Hard ceiling on config file size read from disk (prevents OOM/hang on bad files).
+pub const MAX_CONFIG_BYTES: u64 = 64 * 1024;
+/// Supported simulation speed presets (percent: 50%, 100%, 150%, 200%).
+pub const SPEED_PRESETS: [u16; 4] = [50, 100, 150, 200];
 
 pub const DEFAULT_TOGGLE_VISIBLE: &str = "Ctrl+Alt+P";
 pub const DEFAULT_TOGGLE_LASER: &str = "Ctrl+Alt+L";
@@ -153,8 +158,12 @@ pub struct Config {
     pub visible: bool,
     /// Automatically hide and pause pets when a fullscreen app is in the foreground.
     pub auto_pause_fullscreen: bool,
-    /// Show a small breed + mood pill when hovering over a pet.
+    /// Show a small name + breed + mood pill when hovering over a pet.
     pub show_mood_tooltips: bool,
+    /// Show cute pet names alongside breeds in hover pills.
+    pub show_pet_names: bool,
+    /// Simulation speed percentage (50..=200; default 100 = 1.0x).
+    pub speed_percent: u16,
     pub hotkeys: HotkeyConfig,
 }
 
@@ -168,6 +177,8 @@ impl Default for Config {
             visible: true,
             auto_pause_fullscreen: true,
             show_mood_tooltips: true,
+            show_pet_names: true,
+            speed_percent: 100,
             hotkeys: HotkeyConfig::default(),
         }
     }
@@ -179,6 +190,7 @@ impl Config {
         self.cats = self.cats.min(MAX_PETS_PER_SPECIES);
         self.dogs = self.dogs.min(MAX_PETS_PER_SPECIES);
         self.scale = self.scale.clamp(MIN_SCALE, MAX_SCALE);
+        self.speed_percent = self.speed_percent.clamp(50, 200);
 
         if HotkeyBinding::parse(&self.hotkeys.toggle_visible).is_none() {
             self.hotkeys.toggle_visible = DEFAULT_TOGGLE_VISIBLE.to_string();
@@ -198,6 +210,18 @@ impl Config {
         self
     }
 
+    pub fn speed_factor(&self) -> f32 {
+        (self.speed_percent.clamp(50, 200) as f32) / 100.0
+    }
+
+    pub fn next_speed_preset(&self) -> u16 {
+        SPEED_PRESETS
+            .iter()
+            .copied()
+            .find(|&p| p > self.speed_percent)
+            .unwrap_or(SPEED_PRESETS[0])
+    }
+
     pub fn validate(&mut self) {
         *self = std::mem::take(self).sanitized();
     }
@@ -210,28 +234,79 @@ impl Config {
         toml::to_string_pretty(self).unwrap_or_default()
     }
 
-    /// Load from `path`; missing or corrupt files fall back to defaults.
+    /// Load from `path`; missing, oversized, non-regular or corrupt files fall
+    /// back safely to defaults.
     pub fn load_from(path: &Path) -> Self {
-        match fs::read_to_string(path) {
-            Ok(text) => match Self::from_toml(&text) {
-                Ok(cfg) => cfg,
-                Err(err) => {
-                    eprintln!(
-                        "PawsOnScreen: ignoring invalid config at {}: {err}",
-                        path.display()
-                    );
-                    Self::default()
-                }
-            },
-            Err(_) => Self::default(),
+        let Ok(meta) = fs::metadata(path) else {
+            return Self::default();
+        };
+        if !meta.is_file() || meta.len() > MAX_CONFIG_BYTES {
+            eprintln!(
+                "PawsOnScreen: ignoring unexpected config at {} ({} bytes)",
+                path.display(),
+                meta.len()
+            );
+            return Self::default();
+        }
+        let Ok(file) = File::open(path) else {
+            return Self::default();
+        };
+        let mut text = String::new();
+        if file
+            .take(MAX_CONFIG_BYTES + 1)
+            .read_to_string(&mut text)
+            .is_err()
+            || text.len() as u64 > MAX_CONFIG_BYTES
+        {
+            eprintln!(
+                "PawsOnScreen: ignoring oversized/unreadable config at {}",
+                path.display()
+            );
+            return Self::default();
+        }
+        match Self::from_toml(&text) {
+            Ok(cfg) => cfg,
+            Err(err) => {
+                eprintln!(
+                    "PawsOnScreen: ignoring invalid config at {}: {err}",
+                    path.display()
+                );
+                Self::default()
+            }
         }
     }
 
+    /// Atomically persist config via a sibling temp file + flush + rename so a
+    /// crash mid-write can never corrupt or truncate the user's settings.
     pub fn save_to(&self, path: &Path) -> std::io::Result<()> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
-        fs::write(path, self.clone().sanitized().to_toml())
+        let payload = self.clone().sanitized().to_toml();
+        let file_name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("config.toml");
+        let tmp_path = path.with_file_name(format!(".{file_name}.tmp.{}", std::process::id()));
+
+        {
+            let mut opts = fs::OpenOptions::new();
+            opts.write(true).create(true).truncate(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                opts.mode(0o600);
+            }
+            let mut file = opts.open(&tmp_path)?;
+            file.write_all(payload.as_bytes())?;
+            file.sync_all()?;
+        }
+
+        if let Err(err) = fs::rename(&tmp_path, path) {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(err);
+        }
+        Ok(())
     }
 }
 
@@ -285,6 +360,8 @@ mod tests {
             visible: false,
             auto_pause_fullscreen: false,
             show_mood_tooltips: false,
+            show_pet_names: false,
+            speed_percent: 150,
             hotkeys: HotkeyConfig {
                 toggle_visible: "Ctrl+Shift+P".into(),
                 ..HotkeyConfig::default()
@@ -319,6 +396,8 @@ mod tests {
             visible: true,
             auto_pause_fullscreen: true,
             show_mood_tooltips: true,
+            show_pet_names: true,
+            speed_percent: 999,
             hotkeys: HotkeyConfig {
                 toggle_visible: "P".into(), // no modifier -> invalid
                 toggle_laser: "ctrl + alt + l".into(),
@@ -331,6 +410,7 @@ mod tests {
         assert_eq!(cfg.cats, 12);
         assert_eq!(cfg.dogs, 12);
         assert_eq!(cfg.scale, 1);
+        assert_eq!(cfg.speed_percent, 200);
         assert_eq!(cfg.hotkeys.toggle_visible, "Ctrl+Alt+P");
         assert_eq!(cfg.hotkeys.toggle_laser, "ctrl + alt + l");
         assert_eq!(cfg.hotkeys.toss_ball, "Ctrl+Alt+B");
@@ -388,6 +468,24 @@ mod tests {
         };
         cfg.save_to(&path).unwrap();
         assert_eq!(Config::load_from(&path).cats, 9);
+
+        // Oversized files are rejected safely without OOM.
+        let huge = "a".repeat((MAX_CONFIG_BYTES + 128) as usize);
+        fs::write(&path, huge).unwrap();
+        assert_eq!(Config::load_from(&path), Config::default());
+
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn speed_presets_cycle_cleanly() {
+        let mut cfg = Config::default();
+        assert_eq!(cfg.speed_factor(), 1.0);
+        cfg.speed_percent = cfg.next_speed_preset();
+        assert_eq!(cfg.speed_percent, 150);
+        cfg.speed_percent = cfg.next_speed_preset();
+        assert_eq!(cfg.speed_percent, 200);
+        cfg.speed_percent = cfg.next_speed_preset();
+        assert_eq!(cfg.speed_percent, 50);
     }
 }
