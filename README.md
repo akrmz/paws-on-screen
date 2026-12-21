@@ -13,14 +13,21 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/akrmz/paws-on-screen/releases"><img src="https://img.shields.io/github/downloads/akrmz/paws-on-screen/total?label=downloads&logo=github" alt="Total downloads"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue" alt="Platforms: Windows, macOS, Linux">
+  <a href="https://github.com/akrmz/paws-on-screen/stargazers"><img src="https://img.shields.io/github/stars/akrmz/paws-on-screen?logo=github" alt="GitHub stars"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/akrmz/paws-on-screen/releases/latest"><img src="https://img.shields.io/github/v/release/akrmz/paws-on-screen?label=release&logo=github&color=blueviolet" alt="Latest release"></a>
+  <a href="https://codecov.io/gh/akrmz/paws-on-screen"><img src="https://img.shields.io/codecov/c/github/akrmz/paws-on-screen?logo=codecov" alt="Codecov coverage"></a>
+</p>
+
+<p align="center">
   <a href="https://github.com/akrmz/paws-on-screen/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/akrmz/paws-on-screen/ci.yml?branch=main&label=CI&logo=github" alt="CI status"></a>
-  <a href="https://github.com/akrmz/paws-on-screen/releases/latest"><img src="https://img.shields.io/github/v/release/akrmz/paws-on-screen?label=release&logo=github" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blueviolet" alt="Platforms: Windows, macOS, Linux">
   <img src="https://img.shields.io/badge/rust-1.92%2B-orange?logo=rust&logoColor=white" alt="Rust 1.92+">
   <img src="https://img.shields.io/badge/tests-101%20passing-brightgreen" alt="101 tests passing">
-  <img src="https://img.shields.io/badge/binary-~990%20KB-informational" alt="Binary size: about 990 KB">
   <a href="#license"><img src="https://img.shields.io/github/license/akrmz/paws-on-screen?color=green" alt="License: MIT"></a>
-  <a href="https://github.com/akrmz/paws-on-screen/releases"><img src="https://img.shields.io/github/downloads/akrmz/paws-on-screen/total?label=downloads&logo=github" alt="Total downloads"></a>
 </p>
 
 <p align="center">
@@ -36,18 +43,23 @@
 No coding, no compiling, no admin rights required. Every installer automatically verifies the `SHA256SUMS` checksum.
 
 ### Windows 10/11 (open PowerShell and paste)
+
 ```powershell
 irm https://raw.githubusercontent.com/akrmz/paws-on-screen/main/scripts/install.ps1 | iex
 ```
+
 > Want the portable version instead? Run:
+>
 > ```powershell
 > $env:PAWS_PORTABLE="1"; irm https://raw.githubusercontent.com/akrmz/paws-on-screen/main/scripts/install.ps1 | iex
 > ```
 
-### macOS (Apple Silicon & Intel) & Linux (open Terminal and paste)
+### macOS / Linux
+
 ```sh
 curl -fsSL https://raw.githubusercontent.com/akrmz/paws-on-screen/main/scripts/install.sh | sh
 ```
+
 - **macOS:** installs `PawsOnScreen.app` into `/Applications` and clears Gatekeeper quarantine automatically. Launch with `open -a PawsOnScreen` (or Spotlight).
 - **Linux:** installs `paws-on-screen`, its desktop launcher, and icon into `~/.local` — no `sudo` needed! Launch with `paws-on-screen` (or from your app menu).
 - **Uninstall anytime:**
@@ -75,14 +87,14 @@ curl -fsSL https://raw.githubusercontent.com/akrmz/paws-on-screen/main/scripts/i
 
 Prefer downloading a file directly? Visit the [**Releases page**](https://github.com/akrmz/paws-on-screen/releases/latest) (all files are verified in `SHA256SUMS`).
 
-| Platform | Package | How to run |
-| --- | --- | --- |
-| **Windows 10/11** (x86_64) | `PawsOnScreen-<ver>-windows-x86_64.exe` | Run the per-user installer (if SmartScreen warns: **More info → Run anyway**) |
-| **Windows** (portable) | `PawsOnScreen-<ver>-windows-x86_64.zip` | Unzip and double-click `paws-on-screen.exe` |
-| **macOS** Apple Silicon | `PawsOnScreen-<ver>-macos-arm64.dmg` / `.tar.gz` | Drag to Applications; if blocked run `xattr -dr com.apple.quarantine /Applications/PawsOnScreen.app` |
-| **macOS** Intel | `PawsOnScreen-<ver>-macos-x86_64.dmg` / `.tar.gz` | Drag to Applications; same `xattr` tip if Gatekeeper warns |
-| **Linux** (Debian / Ubuntu) | `PawsOnScreen-<ver>-linux-x86_64.deb` | `sudo apt install ./PawsOnScreen-<ver>-linux-x86_64.deb` |
-| **Linux** (any distro) | `PawsOnScreen-<ver>-linux-x86_64.tar.gz` | `tar -xzf ... && ./paws-on-screen` |
+| Platform                    | Package                                           | How to run                                                                                           |
+| --------------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| **Windows 10/11** (x86_64)  | `PawsOnScreen-<ver>-windows-x86_64.exe`           | Run the per-user installer (if SmartScreen warns: **More info → Run anyway**)                        |
+| **Windows** (portable)      | `PawsOnScreen-<ver>-windows-x86_64.zip`           | Unzip and double-click `paws-on-screen.exe`                                                          |
+| **macOS** Apple Silicon     | `PawsOnScreen-<ver>-macos-arm64.dmg` / `.tar.gz`  | Drag to Applications; if blocked run `xattr -dr com.apple.quarantine /Applications/PawsOnScreen.app` |
+| **macOS** Intel             | `PawsOnScreen-<ver>-macos-x86_64.dmg` / `.tar.gz` | Drag to Applications; same `xattr` tip if Gatekeeper warns                                           |
+| **Linux** (Debian / Ubuntu) | `PawsOnScreen-<ver>-linux-x86_64.deb`             | `sudo apt install ./PawsOnScreen-<ver>-linux-x86_64.deb`                                             |
+| **Linux** (any distro)      | `PawsOnScreen-<ver>-linux-x86_64.tar.gz`          | `tar -xzf ... && ./paws-on-screen`                                                                   |
 
 ---
 
@@ -100,42 +112,42 @@ Prefer downloading a file directly? Visit the [**Releases page**](https://github
 
 ## Controls
 
-| Input | Action |
-| --- | --- |
-| Move cursor near a pet | Turns to watch you; curious cats may stalk your pointer |
-| Hover a pet (~0.45 s) | Shows name, breed & live mood pill (e.g. `Milo · Husky · Zoomies!`) |
-| Stroke back and forth over a pet | Petting — hearts float up and it purrs / wags |
-| Double-click a pet | Joyful hop with hearts, sparkles & a cute quip |
-| Press, drag, and release a pet | Pick up (dangles), carry, and gently toss onto windows or the floor |
-| Press, drag, and release a toy | Carry yarn/tennis balls (even snatch from a pet's mouth!) and fling with momentum |
-| Right-click a toy | Pop and remove that ball or treat with a poof & pet reaction |
-| Right-click any pet | Open/close the floating pixel-art **Quick Menu** (`Pets` & `About` tabs) |
-| Fast cursor swipe over a sleeping pet | Gently stirs it awake with a yawn |
+| Input                                 | Action                                                                            |
+| ------------------------------------- | --------------------------------------------------------------------------------- |
+| Move cursor near a pet                | Turns to watch you; curious cats may stalk your pointer                           |
+| Hover a pet (~0.45 s)                 | Shows name, breed & live mood pill (e.g. `Milo · Husky · Zoomies!`)               |
+| Stroke back and forth over a pet      | Petting — hearts float up and it purrs / wags                                     |
+| Double-click a pet                    | Joyful hop with hearts, sparkles & a cute quip                                    |
+| Press, drag, and release a pet        | Pick up (dangles), carry, and gently toss onto windows or the floor               |
+| Press, drag, and release a toy        | Carry yarn/tennis balls (even snatch from a pet's mouth!) and fling with momentum |
+| Right-click a toy                     | Pop and remove that ball or treat with a poof & pet reaction                      |
+| Right-click any pet                   | Open/close the floating pixel-art **Quick Menu** (`Pets` & `About` tabs)          |
+| Fast cursor swipe over a sleeping pet | Gently stirs it awake with a yawn                                                 |
 
 ## Hotkeys
 
 All five shortcuts are rebindable in `config.toml` and dynamically reflected in the tray menu:
 
-| Default Shortcut | Action |
-| --- | --- |
-| `Ctrl+Alt+P` | Show / hide pets (hidden = **0 FPS**, 0% CPU) |
-| `Ctrl+Alt+L` | Toggle laser pointer (cats chase the red dot without blocking clicks) |
-| `Ctrl+Alt+B` | Toss a ball at the cursor |
-| `Ctrl+Alt+C` | Call all awake pets playfully to your cursor |
-| `Ctrl+Alt+M` | Open / close the floating pixel-art Quick Menu |
+| Default Shortcut | Action                                                                |
+| ---------------- | --------------------------------------------------------------------- |
+| `Ctrl+Alt+P`     | Show / hide pets (hidden = **0 FPS**, 0% CPU)                         |
+| `Ctrl+Alt+L`     | Toggle laser pointer (cats chase the red dot without blocking clicks) |
+| `Ctrl+Alt+B`     | Toss a ball at the cursor                                             |
+| `Ctrl+Alt+C`     | Call all awake pets playfully to your cursor                          |
+| `Ctrl+Alt+M`     | Open / close the floating pixel-art Quick Menu                        |
 
 ## Platform support
 
-| Feature | Windows 10/11 | Linux (X11 / XWayland) | Linux (pure Wayland) | macOS |
-| --- | :---: | :---: | :---: | :---: |
-| Transparent overlay (no black box) | Yes (`LWA_COLORKEY`) | Yes (ARGB / `XShape`) | Yes (`wl_shm` ARGB8888) | Yes (`CGImage` ARGB) |
-| Consistent colors across screens | Yes (32-bit DIB) | Yes (visual RGB masks) | Yes (ARGB8888) | Yes (`kCGColorSpaceSRGB`) |
-| Click-through empty pixels | Yes | Yes (`XShape` input) | Yes (`wl_surface` input region) | Yes (`ignoresMouseEvents`) |
-| Click / pet / drag / Quick Menu | Yes | Yes (panel-offset fixed) | Yes (event fallback + regions) | Yes (`NSEvent`) |
-| Window perching & fullscreen auto-pause | Yes | Yes (EWMH) | — | Yes (`CGWindow`) |
-| System tray / menu bar icon | Yes | Yes (`ksni` D-Bus) | Yes (`ksni` D-Bus) | Yes (AppKit) |
-| Global hotkeys | Yes | Yes (`global-hotkey`) | — (compositor policy) | Yes (`global-hotkey`) |
-| Evening fireflies (local time) | Yes | Yes (`localtime_r`) | Yes (`localtime_r`) | Yes (`localtime_r`) |
+| Feature                                 |    Windows 10/11     |  Linux (X11 / XWayland)  |      Linux (pure Wayland)       |           macOS            |
+| --------------------------------------- | :------------------: | :----------------------: | :-----------------------------: | :------------------------: |
+| Transparent overlay (no black box)      | Yes (`LWA_COLORKEY`) |  Yes (ARGB / `XShape`)   |     Yes (`wl_shm` ARGB8888)     |    Yes (`CGImage` ARGB)    |
+| Consistent colors across screens        |   Yes (32-bit DIB)   |  Yes (visual RGB masks)  |         Yes (ARGB8888)          | Yes (`kCGColorSpaceSRGB`)  |
+| Click-through empty pixels              |         Yes          |   Yes (`XShape` input)   | Yes (`wl_surface` input region) | Yes (`ignoresMouseEvents`) |
+| Click / pet / drag / Quick Menu         |         Yes          | Yes (panel-offset fixed) | Yes (event fallback + regions)  |      Yes (`NSEvent`)       |
+| Window perching & fullscreen auto-pause |         Yes          |        Yes (EWMH)        |                —                |      Yes (`CGWindow`)      |
+| System tray / menu bar icon             |         Yes          |    Yes (`ksni` D-Bus)    |       Yes (`ksni` D-Bus)        |        Yes (AppKit)        |
+| Global hotkeys                          |         Yes          |  Yes (`global-hotkey`)   |      — (compositor policy)      |   Yes (`global-hotkey`)    |
+| Evening fireflies (local time)          |         Yes          |   Yes (`localtime_r`)    |       Yes (`localtime_r`)       |    Yes (`localtime_r`)     |
 
 ## Breeds
 
@@ -158,23 +170,29 @@ Both the **installer** and **portable** versions store `config.toml` in your OS 
 2. **Create & open `config.toml`:**
 
    **Windows (PowerShell):**
+
    ```powershell
    $dir = "$env:APPDATA\PawsOnScreen\PawsOnScreen\config"
    New-Item -ItemType Directory -Force $dir | Out-Null
    notepad "$dir\config.toml"
    ```
+
    **Linux:**
+
    ```sh
    dir="${XDG_CONFIG_HOME:-$HOME/.config}/pawsonscreen"
    mkdir -p "$dir"
    ${EDITOR:-nano} "$dir/config.toml"
    ```
+
    **macOS:**
+
    ```sh
    dir="$HOME/Library/Application Support/com.PawsOnScreen.PawsOnScreen"
    mkdir -p "$dir"
    open -e "$dir/config.toml"
    ```
+
 3. **Save and relaunch.** Missing keys fall back to defaults and out-of-range values are clamped safely. To reset anytime, run `paws-on-screen --reset-config` (or use tray **Options → Reset to Defaults**).
 
 ```toml
@@ -209,11 +227,11 @@ cd paws-on-screen
 cargo build --release
 ```
 
-| OS | Run | Install / Package |
-| --- | --- | --- |
+| OS                       | Run                                   | Install / Package                                                                                                                          |
+| ------------------------ | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Windows (PowerShell)** | `.\target\release\paws-on-screen.exe` | `cargo install --path . --locked` (optional Inno Setup: `iscc /dAppVersion=0.5.0 /dOutputDir="$PWD\dist" packaging\windows\installer.iss`) |
-| **macOS** | `./target/release/paws-on-screen` | `cargo install --path . --locked` (cross-target: `rustup target add aarch64-apple-darwin x86_64-apple-darwin`) |
-| **Linux** | `./target/release/paws-on-screen` | `cargo install --path . --locked` (or `.deb`: `cargo install cargo-deb && cargo deb --locked`) |
+| **macOS**                | `./target/release/paws-on-screen`     | `cargo install --path . --locked` (cross-target: `rustup target add aarch64-apple-darwin x86_64-apple-darwin`)                             |
+| **Linux**                | `./target/release/paws-on-screen`     | `cargo install --path . --locked` (or `.deb`: `cargo install cargo-deb && cargo deb --locked`)                                             |
 
 CLI flags: `--cats <0-12>`, `--dogs <0-12>`, `--scale <1-3>`, `--speed <50-200>`, `--hidden`, `--debug-input`, `--reset-config`, `--version`, `--help`.
 
