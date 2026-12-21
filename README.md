@@ -230,11 +230,40 @@ Zero-asset 32×32 ASCII sprite matrices compiled into the binary (27 frames each
 
 ## Configuration
 
-Stored automatically as TOML:
+Both the **installer** and **portable** versions store `config.toml` in your OS user config folder — **not** next to `paws-on-screen.exe` or the binary (a `config.toml` placed beside the executable is ignored):
 
 - **Windows**: `%APPDATA%\PawsOnScreen\PawsOnScreen\config\config.toml`
-- **Linux**: `~/.config/paws-on-screen/config.toml`
+- **Linux**: `~/.config/pawsonscreen/config.toml` (or `$XDG_CONFIG_HOME/pawsonscreen/config.toml` if set — note lowercase `pawsonscreen` with no hyphens)
 - **macOS**: `~/Library/Application Support/com.PawsOnScreen.PawsOnScreen/config.toml`
+
+### Manually editing `config.toml` (portable & installed)
+
+1. **Quit PawsOnScreen first** (tray menu or Quick Menu → **Quit**). The app saves its in-memory config on exit, so editing while it is running will be overwritten when you close it.
+2. **Create the folder & open `config.toml`** (if it doesn't exist yet, the app uses defaults until a setting is changed or you create the file manually):
+
+   **Windows (PowerShell):**
+   ```powershell
+   $dir = "$env:APPDATA\PawsOnScreen\PawsOnScreen\config"
+   New-Item -ItemType Directory -Force $dir | Out-Null
+   notepad "$dir\config.toml"
+   ```
+
+   **Linux:**
+   ```sh
+   dir="${XDG_CONFIG_HOME:-$HOME/.config}/pawsonscreen"
+   mkdir -p "$dir"
+   ${EDITOR:-nano} "$dir/config.toml"
+   ```
+
+   **macOS:**
+   ```sh
+   dir="$HOME/Library/Application Support/com.PawsOnScreen.PawsOnScreen"
+   mkdir -p "$dir"
+   open -e "$dir/config.toml"
+   ```
+
+3. **Paste or edit the settings you want** (missing keys automatically fall back to defaults, and out-of-range values are clamped safely), **save**, and **relaunch** PawsOnScreen.
+4. To reset to defaults at any time, run `paws-on-screen --reset-config` (or use tray **Options → Reset to Defaults**). For temporary overrides without editing the file, pass CLI flags such as `--cats 3 --dogs 2 --scale 2 --speed 150`.
 
 ```toml
 cats = 2
