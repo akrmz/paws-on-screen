@@ -4,6 +4,20 @@ All notable changes to PawsOnScreen are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] - 2026-12-21
+
+### Added
+- **New custom app icon** across every platform: smiling orange tabby cat waving a cream paw with pink toe beans inside a rounded dusk-violet squircle, anti-aliased for clean edges on both light and dark taskbars/docks.
+  - **Windows:** multi-resolution `paws-on-screen.ico` (16–256 px) embedded via zero-dependency `build.rs`/`rc.exe` (gracefully skips with a warning if `rc.exe` is unavailable) plus `SetupIconFile` in the Inno Setup installer.
+  - **macOS:** `AppIcon.icns` generated in CI with `sips` + `iconutil` and wired via `CFBundleIconFile` in `Info.plist`.
+  - **Linux:** `16×16`–`512×512` `hicolor` PNG icons installed by the `.deb` package and referenced via `Icon=paws-on-screen` in the `.desktop` entry.
+  - **System tray:** crisp 32×32 raw RGBA icon (`packaging/icons/tray-32.rgba`) replacing the old 16×16 ASCII face.
+  - **README:** displays `docs/icon.png` above the project title.
+- **In-app `About` tab & tray submenu:** segmented **`Pets | About`** tab bar in the floating Quick Menu (reusing the embedded 32×32 icon) and a matching tray **`About`** submenu crediting **akrmz** with clickable links to **`akrm.eu.org`**, the GitHub repository, and the issue tracker.
+
+### Security
+- Hardened external link opening with `open_known_url`, enforcing a strict compile-time URL allowlist and launching browsers directly via argv with no shell (`rundll32.exe` / `open` / `xdg-open`).
+
 ## [0.3.0] - 2026-12-21
 
 ### Added
