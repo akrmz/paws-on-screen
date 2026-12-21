@@ -64,7 +64,7 @@ pub const APP_ICON_RGBA: &[u8] = include_bytes!("../packaging/icons/tray-32.rgba
 pub const REPO_URL: &str = "https://github.com/akrmz/paws-on-screen";
 pub const ISSUES_URL: &str = "https://github.com/akrmz/paws-on-screen/issues";
 pub const DEV_SITE_URL: &str = "https://akrm.eu.org";
-pub const DEV_NAME: &str = "akrmz";
+pub const DEV_NAME: &str = "akram";
 
 /// Open one of the hardcoded project URLs in the user's default browser using
 /// direct argv (no shell). Rejects any URL not in the compile-time allowlist.

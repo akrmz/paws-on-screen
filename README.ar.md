@@ -19,7 +19,7 @@
   <a href="https://github.com/akrmz/paws-on-screen/releases/latest"><img src="https://img.shields.io/github/v/release/akrmz/paws-on-screen?label=release&logo=github" alt="أحدث إصدار"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blueviolet" alt="الأنظمة: Windows و macOS و Linux">
   <img src="https://img.shields.io/badge/rust-1.92%2B-orange?logo=rust&logoColor=white" alt="Rust 1.92+">
-  <img src="https://img.shields.io/badge/tests-95%20passing-brightgreen" alt="95 اختبار ناجح">
+  <img src="https://img.shields.io/badge/tests-101%20passing-brightgreen" alt="101 اختبار ناجح">
   <img src="https://img.shields.io/badge/binary-~990%20KB-informational" alt="الحجم حوالي 990 KB">
   <a href="#الترخيص"><img src="https://img.shields.io/github/license/akrmz/paws-on-screen?color=green" alt="الترخيص: MIT"></a>
 </p>
@@ -195,7 +195,7 @@ cargo build --release
 
 ## حول المشروع
 
-من تطوير وصيانة **[@akrmz](https://github.com/akrmz)** ([akrm.eu.org](https://akrm.eu.org)).
+من تطوير وصيانة **akram** ([@akrmz](https://github.com/akrmz) · [akrm.eu.org](https://akrm.eu.org)).
 
 - **الموقع:** https://akrm.eu.org
 - **المستودع:** https://github.com/akrmz/paws-on-screen

@@ -283,6 +283,16 @@ pub enum SpeechContext {
     Party,
     IdleChat,
     Bonked,
+    Spin,
+    Nap,
+    Combo,
+    Yoink,
+    Pout,
+    Swat,
+    Sneak,
+    Night,
+    Morning,
+    Faceplant,
 }
 
 const CAT_LOOK_QUIPS: [&str; 6] = ["Meow!", "Mrrp?", "Hi hooman!", "Pspsps?", "Need pets!", "I see u!"];
@@ -303,11 +313,21 @@ const CAT_TREAT_QUIPS: [&str; 3] = ["Fishy!!", "Cronch!", "Yum!"];
 const DOG_TREAT_QUIPS: [&str; 3] = ["Bone!!", "Num num!", "Yum!"];
 const CAT_WAKE_QUIPS: [&str; 3] = ["*yawn*", "Mornin.", "Stretch!"];
 const DOG_WAKE_QUIPS: [&str; 3] = ["*yawn*", "Ready!", "Hi again!"];
-const CAT_PARTY_QUIPS: [&str; 3] = ["Chaos!", "ZOOMIES!", "Meow!!"];
-const DOG_PARTY_QUIPS: [&str; 3] = ["PARTY!!", "WOOHOO!", "Ball rain!"];
+const CAT_PARTY_QUIPS: [&str; 4] = ["Chaos!", "3AM ZOOM!", "Meow!!", "Coffee?"];
+const DOG_PARTY_QUIPS: [&str; 4] = ["PARTY!!", "WOOHOO!", "Ball rain!", "MAX BORK!"];
 const CAT_IDLE_QUIPS: [&str; 5] = ["Feed me.", "Nap time?", "*blink*", "Prrr...", "Got yarn?"];
 const DOG_IDLE_QUIPS: [&str; 5] = ["Treats?", "Ball?", "Walkies?", "Bork?", "Hi fren!"];
 const BONK_QUIPS: [&str; 3] = ["Boop!", "Oof!", "Hey!"];
+const SPIN_QUIPS: [&str; 4] = ["Dizzy!", "Wheeee!", "Spin!!", "Heli-tail!"];
+const NAP_QUIPS: [&str; 4] = ["5 more min", "Nighty!", "Zzz...", "Cozy flop."];
+const COMBO_QUIPS: [&str; 4] = ["MEGA BOING!", "STOP Haha!", "SUPER PET!", "WHOA!!"];
+const YOINK_QUIPS: [&str; 3] = ["YOINK!", "Mine now!", "Too slow!"];
+const POUT_QUIPS: [&str; 3] = ["HEY!", "Mine next!", "Unfair!"];
+const SWAT_QUIPS: [&str; 3] = ["Oops.", "Wasn't me.", "Boop off!"];
+const SNEAK_QUIPS: [&str; 3] = ["Soon...", "I see u.", "Sneaky..."];
+const NIGHT_QUIPS: [&str; 3] = ["Bedtime?", "Late code?", "Moon time!"];
+const MORNING_QUIPS: [&str; 3] = ["Mornin!", "Coffee?", "Rise n pet!"];
+const FACEPLANT_QUIPS: [&str; 3] = ["10/10 flop", "Meant that", "Oof... hi."];
 
 /// Pick a witty, species-appropriate quip with zero allocation.
 pub fn random_quip(species: Species, ctx: SpeechContext, rng: &mut Rng) -> &'static str {
@@ -335,6 +355,16 @@ pub fn random_quip(species: Species, ctx: SpeechContext, rng: &mut Rng) -> &'sta
         (Species::Cat, SpeechContext::IdleChat) => &CAT_IDLE_QUIPS,
         (Species::Dog, SpeechContext::IdleChat) => &DOG_IDLE_QUIPS,
         (_, SpeechContext::Bonked) => &BONK_QUIPS,
+        (_, SpeechContext::Spin) => &SPIN_QUIPS,
+        (_, SpeechContext::Nap) => &NAP_QUIPS,
+        (_, SpeechContext::Combo) => &COMBO_QUIPS,
+        (_, SpeechContext::Yoink) => &YOINK_QUIPS,
+        (_, SpeechContext::Pout) => &POUT_QUIPS,
+        (_, SpeechContext::Swat) => &SWAT_QUIPS,
+        (_, SpeechContext::Sneak) => &SNEAK_QUIPS,
+        (_, SpeechContext::Night) => &NIGHT_QUIPS,
+        (_, SpeechContext::Morning) => &MORNING_QUIPS,
+        (_, SpeechContext::Faceplant) => &FACEPLANT_QUIPS,
     };
     pool[rng.index(pool.len())]
 }
@@ -432,6 +462,14 @@ pub struct Pet {
     pub chat_cooldown: f32,
     /// Counts down while eagerly looking straight at the user ("Look at Me!").
     pub look_at_me_timer: f32,
+    /// Counts down during the silly rapid dizzy spin trick (`Spin!`).
+    pub spin_timer: f32,
+    /// Counts down during a dramatic faceplant flop after a high landing.
+    pub faceplant_timer: f32,
+    /// Rapid click counter for the 5-click combo Easter egg.
+    pub combo_clicks: u8,
+    /// Time window left to keep a rapid click combo alive.
+    pub combo_timer: f32,
     /// World time at which the pet should make its next decision.
     pub next_think: f32,
     /// Gentle petting accumulation while the cursor strokes this pet.
@@ -487,6 +525,10 @@ impl Pet {
             speech: None,
             chat_cooldown: 0.0,
             look_at_me_timer: 0.0,
+            spin_timer: 0.0,
+            faceplant_timer: 0.0,
+            combo_clicks: 0,
+            combo_timer: 0.0,
             next_think: 0.0,
             pet_progress: 0.0,
             emit_timer: 0.0,

@@ -139,10 +139,12 @@ impl Overlay {
             Some(mtm) => mtm,
             None => return,
         };
-        // `screens[0]` is the primary screen (origin 0,0); mainScreen follows
-        // the key window and would move the coordinate space around.
-        let Some(screen) = NSScreen::screens(mtm)
-            .firstObject()
+        // Prefer the screen currently hosting our overlay window for accurate
+        // mixed-DPI scaling on multi-monitor Macs; fall back to screens[0].
+        let Some(screen) = self
+            .ns_window
+            .screen()
+            .or_else(|| NSScreen::screens(mtm).firstObject())
             .or_else(|| NSScreen::mainScreen(mtm))
         else {
             return;

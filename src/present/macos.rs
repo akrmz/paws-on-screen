@@ -33,6 +33,10 @@ pub struct MacPresenter {
     root_layer: Retained<CALayer>,
     window: Retained<NSWindow>,
     color_space: CFRetained<CGColorSpace>,
+    /// Persistent premultiplied ARGB shadow buffer updated only inside dirty
+    /// rectangles (eliminates full Retina conversion work every frame).
+    argb_buf: Vec<u32>,
+    size: (u32, u32),
 }
 
 impl MacPresenter {
@@ -82,28 +86,71 @@ impl MacPresenter {
             root_layer,
             window: ns_window,
             color_space,
+            argb_buf: Vec::new(),
+            size: (0, 0),
         })
     }
 
-    pub fn present(&mut self, frame: &[u32], width: u32, height: u32, _regions: &[Rect]) {
+    pub fn present(&mut self, frame: &[u32], width: u32, height: u32, regions: &[Rect]) {
         if width == 0 || height == 0 {
             return;
+        }
+        let expected = width as usize * height as usize;
+        let resized = self.size != (width, height) || self.argb_buf.len() != expected;
+        if resized {
+            self.size = (width, height);
+            self.argb_buf.resize(expected, 0);
+            self.argb_buf.fill(0);
+        }
+
+        let (w, h) = (width as i32, height as i32);
+        let stride = width as usize;
+        if resized {
+            let count = expected.min(frame.len());
+            for (dst, &px) in self.argb_buf[..count].iter_mut().zip(&frame[..count]) {
+                *dst = if px == TRANSPARENT_KEY_RGB {
+                    0
+                } else {
+                    0xFF00_0000 | (px & 0x00FF_FFFF)
+                };
+            }
+        } else {
+            let mut any_dirty = false;
+            for r in regions {
+                let Some(cr) = r.clamp_to_screen(w, h) else {
+                    continue;
+                };
+                if cr.w <= 0 || cr.h <= 0 {
+                    continue;
+                }
+                any_dirty = true;
+                for y in cr.y..cr.bottom() {
+                    let start = y as usize * stride + cr.x as usize;
+                    let end = (start + cr.w as usize)
+                        .min(frame.len())
+                        .min(self.argb_buf.len());
+                    if start < end {
+                        for (dst, &px) in self.argb_buf[start..end].iter_mut().zip(&frame[start..end]) {
+                            *dst = if px == TRANSPARENT_KEY_RGB {
+                                0
+                            } else {
+                                0xFF00_0000 | (px & 0x00FF_FFFF)
+                            };
+                        }
+                    }
+                }
+            }
+            if !any_dirty {
+                return;
+            }
         }
 
         let bounds = self.root_layer.bounds();
         let scale = self.window.backingScaleFactor();
 
-        // Premultiplied ARGB; key-colour pixels become fully transparent.
-        let count = (width as usize * height as usize).min(frame.len());
-        let mut pixels: Vec<u32> = Vec::with_capacity(count);
-        for &px in frame.iter().take(count) {
-            pixels.push(if px == TRANSPARENT_KEY_RGB {
-                0
-            } else {
-                0xFF00_0000 | (px & 0x00FF_FFFF)
-            });
-        }
-        pixels.resize(width as usize * height as usize, 0);
+        // Clone the persistent buffer so Core Graphics owns its snapshot safely
+        // while skipping full-frame key-colour conversion on dirty frames.
+        let pixels = self.argb_buf.clone();
 
         // SAFETY: valid pixel buffer; the provider owns the boxed slice.
         let Some(image) = (unsafe {

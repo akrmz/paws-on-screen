@@ -17,7 +17,7 @@
   <a href="https://github.com/akrmz/paws-on-screen/releases/latest"><img src="https://img.shields.io/github/v/release/akrmz/paws-on-screen?label=release&logo=github" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blueviolet" alt="Platforms: Windows, macOS, Linux">
   <img src="https://img.shields.io/badge/rust-1.92%2B-orange?logo=rust&logoColor=white" alt="Rust 1.92+">
-  <img src="https://img.shields.io/badge/tests-95%20passing-brightgreen" alt="95 tests passing">
+  <img src="https://img.shields.io/badge/tests-101%20passing-brightgreen" alt="101 tests passing">
   <img src="https://img.shields.io/badge/binary-~990%20KB-informational" alt="Binary size: about 990 KB">
   <a href="#license"><img src="https://img.shields.io/github/license/akrmz/paws-on-screen?color=green" alt="License: MIT"></a>
   <a href="https://github.com/akrmz/paws-on-screen/releases"><img src="https://img.shields.io/github/downloads/akrmz/paws-on-screen/total?label=downloads&logo=github" alt="Total downloads"></a>
@@ -188,6 +188,8 @@ show_mood_tooltips = true      # show name, breed & mood pill on hover
 show_pet_names = true          # include cute names (Mochi, Milo, Luna, ...)
 show_speech_bubbles = true     # comic speech bubbles when pets react or chat
 speed_percent = 100            # 50 (Calm), 100 (Normal), 150 (Lively), 200 (Wild)
+total_throws = 0               # lifetime balls thrown (shown in About tab)
+total_pats = 0                 # lifetime pets/double-clicks (shown in About tab)
 
 [hotkeys]
 toggle_visible = "Ctrl+Alt+P"
@@ -209,11 +211,11 @@ cargo build --release
 
 | OS | Run | Install / Package |
 | --- | --- | --- |
-| **Windows (PowerShell)** | `.\target\release\paws-on-screen.exe` | `cargo install --path . --locked` (optional Inno Setup: `iscc /dAppVersion=0.4.0 /dOutputDir="$PWD\dist" packaging\windows\installer.iss`) |
+| **Windows (PowerShell)** | `.\target\release\paws-on-screen.exe` | `cargo install --path . --locked` (optional Inno Setup: `iscc /dAppVersion=0.5.0 /dOutputDir="$PWD\dist" packaging\windows\installer.iss`) |
 | **macOS** | `./target/release/paws-on-screen` | `cargo install --path . --locked` (cross-target: `rustup target add aarch64-apple-darwin x86_64-apple-darwin`) |
 | **Linux** | `./target/release/paws-on-screen` | `cargo install --path . --locked` (or `.deb`: `cargo install cargo-deb && cargo deb --locked`) |
 
-CLI flags: `--cats <0-12>`, `--dogs <0-12>`, `--scale <1-3>`, `--speed <50-200>`, `--hidden`, `--reset-config`, `--version`, `--help`.
+CLI flags: `--cats <0-12>`, `--dogs <0-12>`, `--scale <1-3>`, `--speed <50-200>`, `--hidden`, `--debug-input`, `--reset-config`, `--version`, `--help`.
 
 ## Architecture & Verification
 
@@ -234,7 +236,7 @@ packaging/             Inno Setup installer, Windows .ico/.rc, Linux .desktop & 
 ```
 
 ```sh
-cargo test                                                        # 95 unit tests
+cargo test                                                        # 101 tests (unit + integration + perf)
 cargo clippy --all-targets -- -D warnings                         # Windows
 cargo clippy --target x86_64-unknown-linux-gnu --all-targets      # Linux
 cargo clippy --target aarch64-apple-darwin --all-targets          # macOS
@@ -242,7 +244,7 @@ cargo clippy --target aarch64-apple-darwin --all-targets          # macOS
 
 ## About
 
-Created and maintained by **[@akrmz](https://github.com/akrmz)** ([akrm.eu.org](https://akrm.eu.org)).
+Created and maintained by **akram** ([@akrmz](https://github.com/akrmz) · [akrm.eu.org](https://akrm.eu.org)).
 
 - **Website:** https://akrm.eu.org
 - **Repository:** https://github.com/akrmz/paws-on-screen

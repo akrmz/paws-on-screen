@@ -1,7 +1,7 @@
 #define AppName "PawsOnScreen"
 #define AppExeName "paws-on-screen.exe"
 #ifndef AppVersion
-  #define AppVersion "0.4.2"
+  #define AppVersion "0.5.0"
 #endif
 #ifndef RepoRoot
   #define RepoRoot "..\.."

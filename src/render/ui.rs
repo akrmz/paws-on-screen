@@ -22,7 +22,7 @@ const DANGER_BG_RGB: u32 = 0x4A222D;
 const SHADOW_RGB: u32 = 0x121018;
 
 const PANEL_W: i32 = 216;
-const PANEL_H: i32 = 324;
+const PANEL_H: i32 = 349;
 const PAD: i32 = 10;
 
 /// Active tab inside the floating pixel-art Quick Menu.
@@ -371,7 +371,24 @@ impl QuickMenu {
                     danger: false,
                 });
 
-                // --- Row 7: Toggles ---
+                // --- Row 7: Tricks (Spin & Nap Time) ---
+                y += 25;
+                defs.push(ButtonDef {
+                    rect: Rect::new(r.x + PAD, y, bw, 20),
+                    action: MenuClick::Action(TrayAction::SpinPets),
+                    label: "Spin!",
+                    active: false,
+                    danger: false,
+                });
+                defs.push(ButtonDef {
+                    rect: Rect::new(r.x + PAD + bw + 6, y, bw, 20),
+                    action: MenuClick::Action(TrayAction::NapTime),
+                    label: "Nap Time!",
+                    active: false,
+                    danger: false,
+                });
+
+                // --- Row 8: Toggles ---
                 y += 25;
                 defs.push(ButtonDef {
                     rect: Rect::new(r.x + PAD, y, bw, 20),
@@ -434,7 +451,7 @@ impl QuickMenu {
                     canvas.encode(BORDER_RGB),
                 );
 
-                draw_centered(canvas, "Created by akrmz", r.x, r.w, r.y + 136, TEXT_RGB);
+                draw_centered(canvas, "Created by akram", r.x, r.w, r.y + 136, TEXT_RGB);
 
                 // Featured developer credit link button.
                 defs.push(ButtonDef {
@@ -472,9 +489,14 @@ impl QuickMenu {
                     r.y + 252,
                     MUTED_RGB,
                 );
+                let stats_line = format!(
+                    "Throws: {} \u{00B7} Pats: {}",
+                    config.total_throws, config.total_pats
+                );
+                draw_centered(canvas, &stats_line, r.x, r.w, r.y + 272, ACCENT_RGB);
 
                 defs.push(ButtonDef {
-                    rect: Rect::new(r.x + PAD, r.y + 294, full_w, 20),
+                    rect: Rect::new(r.x + PAD, r.y + 319, full_w, 20),
                     action: MenuClick::SwitchTab(MenuTab::Pets),
                     label: "Back to Pets",
                     active: false,

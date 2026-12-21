@@ -4,6 +4,28 @@ All notable changes to PawsOnScreen are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-21
+
+### Added
+- **Funny new tricks & behaviors:**
+  - **`Spin!`** (Quick Menu + tray): rapid dizzy spin burst with star sparkles and quips (`"Dizzy!"`, `"Wheeee!"`, `"Heli-tail!"`).
+  - **`Nap Time!`** (Quick Menu + tray): synchronized cozy group flop (`"5 more min"`, `"Nighty!"`, `"Cozy flop."`).
+  - **Combo Easter egg:** rapidly double-clicking/tapping the same pet triggers a **MEGA BOING** backflip spin + heart/sparkle shower!
+  - **Ball stealing (`"YOINK!"` vs `"HEY!"`)** when pets race for the same tennis ball.
+  - **Dramatic faceplant landings** after high drops (`"10/10 flop"`, `"Meant that"`).
+  - **Mischievous window-perch swatting** (cats paw crumbs off title bars: `"Oops."`, `"Wasn't me."`).
+  - **Sneaky edge peek quips** (`"Soon..."`, `"I see u."`) and **time-of-day moods** (morning `"Coffee?"`, late-night `"Bedtime?"` / `"Late code?"`).
+- **Developer credit updated to `akram`** across the About tab, tray Credits menu, CLI `--help`, `README.md`, and `README.ar.md`.
+- **Persisted lifetime stats** (`total_throws`, `total_pats`) saved cleanly in `config.toml` and displayed live in the **`About`** tab.
+- **`--debug-input` CLI diagnostic flag** for troubleshooting WSLg/Wayland/X11/Windows/macOS clicks.
+- **Cross-OS headless integration tests (`tests/integration.rs`)** + **1080p performance smoke benchmark (`tests/perf_smoke.rs`)** + CI CLI smoke checks & installer script syntax validation (`sh -n`, `shellcheck`, PowerShell parser).
+
+### Performance & Platform Fixes
+- **macOS `MacPresenter`:** persistent premultiplied ARGB shadow buffer updated only inside dirty rectangles (skips full Retina frame conversion on every frame and returns early when nothing is dirty).
+- **macOS `Overlay`:** prefers `ns_window.screen()` for accurate mixed-DPI multi-monitor scaling.
+- **Windows `Overlay`:** dropped redundant `SWP_FRAMECHANGED` from click-through toggles and gated drag start on fresh press edge (prevents accidentally snatching a pet while dragging a scrollbar from another app).
+- **All OSes:** right-clicking a pet while `Pause Motion` is active now reopens the Quick Menu cleanly on Windows, macOS, and Linux.
+
 ## [0.4.2] - 2026-12-21
 
 ### Fixed

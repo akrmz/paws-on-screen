@@ -112,6 +112,12 @@ pub struct World {
     pub dragging_toy: Option<u32>,
     /// Whether pets display short comic speech bubbles when reacting or chatting.
     pub show_speech_bubbles: bool,
+    /// Local hour of day (0..=23) for morning / late-night personality quips.
+    pub hour: u8,
+    /// Lifetime count of balls/toys tossed or flung by the user (persisted).
+    pub total_throws: u32,
+    /// Lifetime count of pets stroked / double-clicked (persisted).
+    pub total_pats: u32,
     events: Vec<SimEvent>,
     next_pet_id: u32,
     next_toy_id: u32,
@@ -154,6 +160,9 @@ impl World {
             dragging: None,
             dragging_toy: None,
             show_speech_bubbles: true,
+            hour: 12,
+            total_throws: 0,
+            total_pats: 0,
             events: Vec::new(),
             next_pet_id: 1,
             next_toy_id: 1,
@@ -343,32 +352,103 @@ impl World {
         }
     }
 
+    /// Spin trick: every awake pet does a silly rapid spin with dizzy quips & sparkles!
+    pub fn spin_all_pets(&mut self) {
+        let s = self.scale_f();
+        let n = self.pets.len();
+        for i in 0..n {
+            let mut pet = self.pets[i].clone();
+            if pet.is_dragged() || pet.peek_timer > 0.0 {
+                continue;
+            }
+            if pet.state == PetState::Sleep && !self.focus_mode {
+                pet.stretch_timer = 0.0;
+            }
+            pet.spin_timer = self.rng.range(0.85, 1.25);
+            pet.show_emote(Emote::Bolt, 1.1);
+            self.say_pet(&mut pet, SpeechContext::Spin, 1.8, true);
+            let center = pet.body_center(self.pet_scale);
+            self.emit(SimEventKind::Sparkle, center + Vec2::new(0.0, -6.0 * s));
+            self.pets[i] = pet;
+        }
+    }
+
+    /// Nap Time!: dramatic synchronized group flop into a cozy nap.
+    pub fn nap_all_pets(&mut self) {
+        let n = self.pets.len();
+        for i in 0..n {
+            let mut pet = self.pets[i].clone();
+            if pet.is_dragged() || pet.is_airborne() || pet.jump.is_some() || pet.peek_timer > 0.0 {
+                continue;
+            }
+            pet.spin_timer = 0.0;
+            pet.faceplant_timer = 0.35;
+            let d = self.rng.range(8.0, 14.0);
+            self.put_to_sleep(&mut pet, d);
+            if i < 2 || self.rng.chance(0.5) {
+                self.say_pet(&mut pet, SpeechContext::Nap, 2.0, true);
+            }
+            self.pets[i] = pet;
+        }
+    }
+
     /// Handle a double-click near a pet: joyful little hop, heart emote, speech and sparkles.
+    /// Clicking the same pet 5 times fast triggers the hilarious MEGA BOING combo Easter egg!
     pub fn double_click_pet(&mut self, pos: Vec2) -> bool {
         let Some(idx) = self.pet_at(pos) else {
             return false;
         };
-        let hop = 28.0 * self.scale_f();
+        let s = self.scale_f();
         let mut pet = self.pets[idx].clone();
         if pet.is_dragged() {
             return false;
         }
+        pet.combo_clicks = if pet.combo_timer > 0.0 {
+            pet.combo_clicks.saturating_add(1)
+        } else {
+            1
+        };
+        pet.combo_timer = 1.6;
+        let is_combo = pet.combo_clicks >= 3; // 3 double-clicks or rapid taps = MEGA BOING!
+        if is_combo {
+            pet.combo_clicks = 0;
+            pet.combo_timer = 0.0;
+            pet.spin_timer = 1.1;
+        }
+
+        let hop = (if is_combo { 46.0 } else { 28.0 }) * s;
         let pet_id = pet.id;
         let center = pet.body_center(self.pet_scale);
         let start = pet.pos;
         if matches!(pet.surface, Surface::Floor | Surface::Perch(_)) {
-            pet.jump = Some(JumpArc::new(start, start, start.y - hop, 0.36, pet.surface));
-            pet.go(PetState::Jump, 0.36);
+            let dur = if is_combo { 0.52 } else { 0.36 };
+            pet.jump = Some(JumpArc::new(start, start, start.y - hop, dur, pet.surface));
+            pet.go(PetState::Jump, dur);
         } else {
             pet.go(PetState::PlayBow, 0.5);
         }
         pet.show_emote(Emote::Heart, 1.4);
-        self.say_pet(&mut pet, SpeechContext::Petted, 2.0, true);
+        self.say_pet(
+            &mut pet,
+            if is_combo {
+                SpeechContext::Combo
+            } else {
+                SpeechContext::Petted
+            },
+            2.1,
+            true,
+        );
         pet.next_think = self.time + 1.2;
         self.pets[idx] = pet;
+        self.total_pats = self.total_pats.saturating_add(1);
         self.dragging = self.dragging.filter(|&id| id != pet_id);
-        self.emit(SimEventKind::Hearts { count: 3 }, center);
+        self.emit(SimEventKind::Hearts { count: if is_combo { 6 } else { 3 } }, center);
         self.emit(SimEventKind::Sparkle, center);
+        if is_combo {
+            self.emit(SimEventKind::Dust { count: 4 }, start);
+            self.emit(SimEventKind::Sparkle, center + Vec2::new(-10.0 * s, -8.0 * s));
+            self.emit(SimEventKind::Sparkle, center + Vec2::new(10.0 * s, -8.0 * s));
+        }
         true
     }
 
@@ -570,10 +650,13 @@ impl World {
         pet.next_think = self.time + self.rng.range(0.9, 1.8);
         pet.peek_timer = peek_timer;
         pet.peek_side = peek_side;
-        if peek_timer > 0.0 {
+        if pet.peek_timer > 0.0 {
             pet.state = PetState::Sit;
             pet.state_duration = peek_timer;
             pet.show_emote(Emote::Question, 1.2);
+            if self.show_speech_bubbles {
+                pet.say("Soon...", 1.6);
+            }
         }
         if self.focus_mode {
             pet.force_state(PetState::Sleep, self.rng.range(8.0, 12.0));
@@ -852,6 +935,8 @@ impl World {
                 && p.peek_timer <= 0.0
                 && p.speech.is_none()
                 && p.look_at_me_timer <= 0.0
+                && p.spin_timer <= 0.0
+                && p.faceplant_timer <= 0.0
         })
     }
 
@@ -1017,6 +1102,9 @@ impl World {
                 let toy = &mut self.toys[tidx];
                 toy.vel = throw_vel;
                 toy.was_airborne = true;
+                if throw_vel.length() > 40.0 {
+                    self.total_throws = self.total_throws.saturating_add(1);
+                }
                 let pos = toy.pos;
                 self.emit(SimEventKind::Sparkle, pos);
                 return;
@@ -1432,6 +1520,14 @@ impl World {
         }
         pet.chat_cooldown = (pet.chat_cooldown - dt).max(0.0);
         pet.look_at_me_timer = (pet.look_at_me_timer - dt).max(0.0);
+        pet.spin_timer = (pet.spin_timer - dt).max(0.0);
+        pet.faceplant_timer = (pet.faceplant_timer - dt).max(0.0);
+        if pet.combo_timer > 0.0 {
+            pet.combo_timer = (pet.combo_timer - dt).max(0.0);
+            if pet.combo_timer == 0.0 {
+                pet.combo_clicks = 0;
+            }
+        }
         pet.bat_cooldown = (pet.bat_cooldown - dt).max(0.0);
         pet.social_cooldown = (pet.social_cooldown - dt).max(0.0);
         pet.emit_timer -= dt;
@@ -1659,6 +1755,7 @@ impl World {
                 pet.go(PetState::Petted, 2.6);
                 pet.emit_timer = 0.0;
                 pet.show_emote(Emote::Heart, 1.2);
+                self.total_pats = self.total_pats.saturating_add(1);
                 self.say_pet(pet, SpeechContext::Petted, 1.9, false);
                 self.emit(
                     SimEventKind::Hearts { count: 2 },
@@ -2078,7 +2175,18 @@ impl World {
                     self.start_jump_down(pet);
                     return;
                 }
-                if roll < 0.55 {
+                if roll < 0.36 {
+                    // Mischievous cat bats imaginary crumbs off the window edge!
+                    self.emit(
+                        SimEventKind::Crumbs { count: 3 },
+                        pet.pos + Vec2::new(pet.facing as f32 * 8.0 * s, -2.0 * s),
+                    );
+                    pet.show_emote(Emote::Paw, 1.0);
+                    self.say_pet(pet, SpeechContext::Swat, 1.8, false);
+                    pet.next_think = self.time + self.rng.range(1.2, 2.2);
+                    return;
+                }
+                if roll < 0.62 {
                     let d = self.rng.range(8.0, 16.0);
                     self.put_to_sleep(pet, d);
                     return;
@@ -2128,8 +2236,15 @@ impl World {
             if self.rng.chance(0.4) {
                 pet.show_emote(Emote::Question, 0.9);
             }
-            if self.rng.chance(0.16) {
-                self.say_pet(pet, SpeechContext::IdleChat, 2.2, false);
+            if self.rng.chance(0.22) {
+                let ctx = if self.hour >= 23 || self.hour < 5 {
+                    SpeechContext::Night
+                } else if (6..10).contains(&self.hour) {
+                    SpeechContext::Morning
+                } else {
+                    SpeechContext::IdleChat
+                };
+                self.say_pet(pet, ctx, 2.2, false);
             }
             pet.next_think = self.time + self.rng.range(0.6, 1.3);
         } else if roll < 0.56 && matches!(pet.surface, Surface::Floor) {
@@ -2576,7 +2691,29 @@ impl World {
                 pet.target = None;
                 pet.go(PetState::Run, 4.8);
                 pet.show_emote(Emote::Bolt, 1.1);
-                self.say_pet(pet, SpeechContext::BallPlay, 1.5, false);
+                // If another pet was racing for this exact ball, YOINK! vs HEY!
+                let mut stole = false;
+                let n = self.pets.len();
+                for i in 0..n {
+                    if self.pets[i].id != pet.id && self.pets[i].target_toy == Some(tid) {
+                        let mut loser = self.pets[i].clone();
+                        loser.target_toy = None;
+                        loser.show_emote(Emote::Exclaim, 1.1);
+                        self.say_pet(&mut loser, SpeechContext::Pout, 1.8, true);
+                        self.pets[i] = loser;
+                        stole = true;
+                    }
+                }
+                self.say_pet(
+                    pet,
+                    if stole {
+                        SpeechContext::Yoink
+                    } else {
+                        SpeechContext::BallPlay
+                    },
+                    1.6,
+                    stole,
+                );
                 self.emit(
                     SimEventKind::Hearts { count: 1 },
                     pet.pos + Vec2::new(0.0, -(pet.sprite_size() + 4.0) * s),
@@ -2726,10 +2863,30 @@ impl World {
             match pet.state {
                 PetState::Pounce => self.finish_pounce(pet),
                 PetState::Fall => {
-                    // Shake off / stretch once the landing squash has played.
+                    // Always play the landing squash + stretch!
                     pet.stretch_timer = LAND_SQUASH_TIME + STRETCH_TIME;
-                    pet.go(PetState::Idle, 0.45);
-                    pet.next_think = self.time + self.rng.range(0.35, 0.9);
+                    // On high floor drops, occasionally trigger a silly dramatic faceplant.
+                    let faceplant = matches!(landing, Surface::Floor)
+                        && (pet.id.wrapping_add((self.time * 10.0) as u32)).is_multiple_of(3);
+                    // Stay happily perched when placed on a window, or pause briefly
+                    // after a dramatic faceplant to recover dignity.
+                    let pause = if matches!(landing, Surface::Perch(_)) {
+                        self.rng.range(1.4, 2.2)
+                    } else if faceplant {
+                        self.rng.range(1.1, 1.6)
+                    } else {
+                        self.rng.range(0.6, 1.1)
+                    };
+                    if faceplant {
+                        pet.faceplant_timer = 0.65;
+                        pet.go(PetState::Idle, pause);
+                        pet.show_emote(Emote::Exclaim, 0.9);
+                        self.say_pet(pet, SpeechContext::Faceplant, 1.9, true);
+                    } else {
+                        pet.go(PetState::Idle, pause);
+                        self.say_pet(pet, SpeechContext::Landed, 1.5, false);
+                    }
+                    pet.next_think = self.time + pause;
                     self.emit(SimEventKind::Dust { count: 3 }, pet.pos);
                     if matches!(landing, Surface::Perch(_)) {
                         pet.show_emote(Emote::Heart, 0.9);

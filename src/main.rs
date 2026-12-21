@@ -239,6 +239,7 @@ impl Running {
 
 struct App {
     config: Config,
+    debug_input: bool,
     running: Option<Running>,
     tray: Option<Tray>,
     proxy: EventLoopProxy<UserEvent>,
@@ -350,6 +351,20 @@ impl App {
                 if let Some(run) = self.running.as_mut() {
                     run.user_paused = false;
                     run.world.trigger_party();
+                    run.next_frame = Instant::now();
+                }
+            }
+            TrayAction::SpinPets => {
+                if let Some(run) = self.running.as_mut() {
+                    run.user_paused = false;
+                    run.world.spin_all_pets();
+                    run.next_frame = Instant::now();
+                }
+            }
+            TrayAction::NapTime => {
+                if let Some(run) = self.running.as_mut() {
+                    run.user_paused = false;
+                    run.world.nap_all_pets();
                     run.next_frame = Instant::now();
                 }
             }
@@ -507,27 +522,27 @@ impl App {
         }
 
         // User-paused: keep pets visible at 0 FPS / ~0% CPU, while still
-        // letting Linux/Wayland reopen the Quick Menu or receive input events.
+        // letting right-click reopen the Quick Menu across all OSes.
         if run.user_paused && !run.quick_menu.open {
             #[cfg(target_os = "linux")]
-            {
-                let sample = if !run.overlay.has_global_cursor() {
-                    run.fallback_cursor
-                } else {
-                    run.overlay.cursor()
-                };
-                let right_press = sample.inside && sample.right_down && !run.prev_right_down;
-                run.prev_left_down = sample.left_down;
-                run.prev_right_down = sample.right_down;
-                if right_press {
-                    let pos = Vec2::new(sample.local_x as f32, sample.local_y as f32);
-                    if run.world.pet_at(pos).is_some() {
-                        let m = run.overlay.metrics();
-                        run.quick_menu.open_at(pos, m.width, m.height, m.floor_y);
-                        run.next_frame = now;
-                        event_loop.set_control_flow(ControlFlow::WaitUntil(now));
-                        return;
-                    }
+            let sample = if !run.overlay.has_global_cursor() {
+                run.fallback_cursor
+            } else {
+                run.overlay.cursor()
+            };
+            #[cfg(not(target_os = "linux"))]
+            let sample = run.overlay.cursor();
+            let right_press = sample.inside && sample.right_down && !run.prev_right_down;
+            run.prev_left_down = sample.left_down;
+            run.prev_right_down = sample.right_down;
+            if right_press {
+                let pos = Vec2::new(sample.local_x as f32, sample.local_y as f32);
+                if run.world.pet_at(pos).is_some() {
+                    let m = run.overlay.metrics();
+                    run.quick_menu.open_at(pos, m.width, m.height, m.floor_y);
+                    run.next_frame = now;
+                    event_loop.set_control_flow(ControlFlow::WaitUntil(now));
+                    return;
                 }
             }
             run.last_tick = now;
@@ -559,6 +574,7 @@ impl App {
         if now.duration_since(run.last_hour_poll) >= HOUR_POLL {
             run.last_hour_poll = now;
             let hour = Overlay::local_hour();
+            run.world.hour = hour;
             run.world.evening = !(5..18).contains(&hour);
         }
 
@@ -595,7 +611,12 @@ impl App {
         run.prev_right_down = sample.right_down;
 
         let mut pending_action: Option<TrayAction> = None;
-        let mut feed_left_down = sample.left_down;
+        // Only pass `left_down` into the world if we were already tracking a
+        // drag OR the button was freshly pressed over the overlay (prevents
+        // Windows `GetAsyncKeyState` from snatching a pet while dragging a
+        // scrollbar from another app onto the pet!).
+        let active_drag = run.world.dragging.is_some() || run.world.dragging_toy.is_some();
+        let mut feed_left_down = sample.left_down && (active_drag || left_press || run.world.laser_on);
 
         if run.quick_menu.open {
             run.quick_menu.update_hover(cursor_pos);
@@ -710,6 +731,21 @@ impl App {
                 }
                 run.presenter.set_input_regions(&rects);
             }
+            if self.debug_input && (left_press || right_press) {
+                eprintln!(
+                    "[debug-input] backend={} scale={} regions={} pos=({}, {}) inside={} L={} R={} laser={} menu={}",
+                    if has_global { "X11" } else { "Wayland" },
+                    run.window.scale_factor(),
+                    rects.len(),
+                    sample.local_x,
+                    sample.local_y,
+                    sample.inside,
+                    sample.left_down,
+                    sample.right_down,
+                    run.world.laser_on,
+                    run.quick_menu.open,
+                );
+            }
             run.input_regions_scratch = rects;
         }
 
@@ -717,9 +753,26 @@ impl App {
         {
             let want_capture = run.quick_menu.open || run.world.wants_pointer_capture(cursor_pos);
             run.set_click_through(!want_capture);
+            if self.debug_input && (left_press || right_press) {
+                eprintln!(
+                    "[debug-input] pos=({}, {}) inside={} L={} R={} capture={} laser={} menu={}",
+                    sample.local_x,
+                    sample.local_y,
+                    sample.inside,
+                    sample.left_down,
+                    sample.right_down,
+                    want_capture,
+                    run.world.laser_on,
+                    run.quick_menu.open,
+                );
+            }
         }
 
         // ---- render + present --------------------------------------------
+        // Keep persisted fun stats synced in Config (saved cleanly on exit).
+        self.config.total_throws = run.world.total_throws;
+        self.config.total_pats = run.world.total_pats;
+
         let tooltip = if self.config.show_mood_tooltips {
             run.update_hover_tooltip(cursor_pos, sample.inside, dt, self.config.show_pet_names)
         } else {
@@ -851,7 +904,10 @@ impl App {
             evening,
             seed,
         );
+        world.hour = hour;
         world.show_speech_bubbles = self.config.show_speech_bubbles;
+        world.total_throws = self.config.total_throws;
+        world.total_pats = self.config.total_pats;
         world.sync_population(self.config.cats, self.config.dogs);
 
         let renderer = Renderer::new(metrics.width.max(1) as u32, metrics.height.max(1) as u32);
@@ -1073,27 +1129,30 @@ fn damage_signature(frame: &[u32], width: u32, damage: &[Rect]) -> u64 {
 
 /// Apply safe, strictly validated command-line flags. Returns `false` if the
 /// process should exit cleanly (e.g. `--help` or `--version`).
-fn apply_cli_args(cfg: &mut Config) -> bool {
+fn apply_cli_args(cfg: &mut Config, debug_input: &mut bool) -> bool {
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "-h" | "--help" => {
                 println!(
                     "PawsOnScreen v{}\n\
-                     Tiny native desktop pets in pure Rust.\n\n\
+                     Tiny native desktop pets in pure Rust by {}.\n\n\
                      Options:\n\
                        --cats <0-12>        Override cat count for this session\n\
                        --dogs <0-12>        Override dog count for this session\n\
                        --scale <1-3>        Override pixel-art scale\n\
                        --speed <50-200>     Override speed percent (100 = normal)\n\
                        --hidden             Start hidden in the tray\n\
+                       --debug-input        Log backend/input diagnostics on clicks\n\
                        --reset-config       Reset saved config to defaults\n\
                        -v, --version        Print version and exit\n\
                        -h, --help           Show this help and exit",
-                    env!("CARGO_PKG_VERSION")
+                    env!("CARGO_PKG_VERSION"),
+                    paws_on_screen::DEV_NAME,
                 );
                 return false;
             }
+            "--debug-input" => *debug_input = true,
             "-v" | "--version" => {
                 println!("paws-on-screen {}", env!("CARGO_PKG_VERSION"));
                 return false;
@@ -1131,7 +1190,8 @@ fn apply_cli_args(cfg: &mut Config) -> bool {
 
 fn main() {
     let mut cfg = config::load_config();
-    if !apply_cli_args(&mut cfg) {
+    let mut debug_input = false;
+    if !apply_cli_args(&mut cfg, &mut debug_input) {
         return;
     }
 
@@ -1152,6 +1212,7 @@ fn main() {
 
     let mut app = App {
         config: cfg,
+        debug_input,
         running: None,
         tray: None,
         proxy,

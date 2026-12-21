@@ -24,6 +24,8 @@ pub const MENU_ID_TOGGLE_TOOLTIPS: &str = "toggle-tooltips";
 pub const MENU_ID_TOGGLE_SPEECH: &str = "toggle-speech";
 pub const MENU_ID_TOGGLE_AUTO_PAUSE: &str = "toggle-auto-pause";
 pub const MENU_ID_PARTY_MODE: &str = "party-mode";
+pub const MENU_ID_SPIN_PETS: &str = "spin-pets";
+pub const MENU_ID_NAP_TIME: &str = "nap-time";
 pub const MENU_ID_TOGGLE_PAUSE: &str = "toggle-pause";
 pub const MENU_ID_CYCLE_SPEED: &str = "cycle-speed";
 pub const MENU_ID_TOGGLE_NAMES: &str = "toggle-names";
@@ -71,6 +73,10 @@ pub enum TrayAction {
     TogglePause,
     /// Launch a joyful burst of balls + zoomies.
     PartyMode,
+    /// Make every awake pet do a hilarious dizzy spin!
+    SpinPets,
+    /// Put every pet down for a cozy synchronized group nap.
+    NapTime,
     /// Cycle speed preset: 0.5x -> 1.0x -> 1.5x -> 2.0x.
     CycleSpeed,
     /// Toggle cute names in hover mood pills.
@@ -127,6 +133,8 @@ pub fn parse_menu_id(id: &str) -> Option<TrayAction> {
         MENU_ID_TOGGLE_SPEECH => Some(TrayAction::ToggleSpeech),
         MENU_ID_TOGGLE_AUTO_PAUSE => Some(TrayAction::ToggleAutoPause),
         MENU_ID_PARTY_MODE => Some(TrayAction::PartyMode),
+        MENU_ID_SPIN_PETS => Some(TrayAction::SpinPets),
+        MENU_ID_NAP_TIME => Some(TrayAction::NapTime),
         MENU_ID_TOGGLE_PAUSE => Some(TrayAction::TogglePause),
         MENU_ID_CYCLE_SPEED => Some(TrayAction::CycleSpeed),
         MENU_ID_TOGGLE_NAMES => Some(TrayAction::ToggleNames),
@@ -209,6 +217,8 @@ mod tests {
             (MENU_ID_TOGGLE_SPEECH, TrayAction::ToggleSpeech),
             (MENU_ID_TOGGLE_AUTO_PAUSE, TrayAction::ToggleAutoPause),
             (MENU_ID_PARTY_MODE, TrayAction::PartyMode),
+            (MENU_ID_SPIN_PETS, TrayAction::SpinPets),
+            (MENU_ID_NAP_TIME, TrayAction::NapTime),
             (MENU_ID_TOGGLE_PAUSE, TrayAction::TogglePause),
             (MENU_ID_CYCLE_SPEED, TrayAction::CycleSpeed),
             (MENU_ID_TOGGLE_NAMES, TrayAction::ToggleNames),

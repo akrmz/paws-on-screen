@@ -537,7 +537,9 @@ fn draw_pet(
     // Contact shadow stays anchored firmly to the ground even during hops.
     draw_pet_shadow(canvas, cx, feet, s);
     let outline_rgb = palette[b'o' as usize];
-    canvas.blit_outlined(pattern, palette, outline_rgb, x, y, s, pet.facing < 0);
+    let spin_flip = pet.spin_timer > 0.0 && ((pet.spin_timer * 18.0) as i32) % 2 == 0;
+    let flip_x = (pet.facing < 0) ^ spin_flip;
+    canvas.blit_outlined(pattern, palette, outline_rgb, x, y, s, flip_x);
     let mut dirty = Rect::new(x, y, size * s, size * s)
         .union(&Rect::new(cx - (size * s) / 2, feet - size * s, size * s, size * s));
 
@@ -632,13 +634,20 @@ fn draw_speech_bubble(
 /// without altering physics.
 fn pet_motion_offset(pet: &Pet, scale: i32, time: f32, ball_carried: bool) -> (i32, i32) {
     use crate::sim::PetState;
+    let s = scale.max(1);
+    if pet.spin_timer > 0.0 {
+        let bounce = ((pet.spin_timer * 20.0).sin() * 2.0).round() as i32;
+        return (0, -bounce.abs() * s);
+    }
+    if pet.faceplant_timer > 0.0 {
+        return (0, 2 * s);
+    }
     if pet.land_timer > 0.0 {
-        return (0, scale.max(1));
+        return (0, s);
     }
     if pet.stretch_timer > 0.0 {
         return (0, 0);
     }
-    let s = scale.max(1);
     // Crisp happy bounce right as a pet starts saying something.
     let talk_pop = pet
         .speech

@@ -84,6 +84,33 @@ jobs:
       - name: Build release binary
         run: cargo build --release --locked --target ${{ matrix.target }}
 
+      - name: Smoke-test CLI flags
+        if: matrix.run_tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          "${{ matrix.binary }}" --version
+          "${{ matrix.binary }}" --help >/dev/null
+
+      - name: Validate install scripts
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh -n scripts/install.sh
+          if command -v shellcheck >/dev/null 2>&1; then
+            shellcheck scripts/install.sh
+          fi
+
+      - name: Validate PowerShell installer syntax
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile('scripts\install.ps1', [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors; exit 1 }
+          Write-Host "install.ps1 syntax OK"
+
       - name: Report release binary size
         shell: bash
         run: |

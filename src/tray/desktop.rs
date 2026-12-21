@@ -26,9 +26,10 @@ use crate::config::{Config, HotkeyBinding, MAX_PETS_PER_SPECIES, MAX_SCALE, MIN_
 use crate::tray::{
     hotkey_bindings, menu_id_for_cats, menu_id_for_dogs, menu_id_for_scale, parse_menu_id,
     TrayAction, TrayEvent, MENU_ID_CALL_PETS, MENU_ID_CLEAR_TOYS, MENU_ID_CYCLE_SPEED,
-    MENU_ID_DROP_TREATS, MENU_ID_FOCUS_MODE, MENU_ID_LASER, MENU_ID_LOOK_AT_ME,
+    MENU_ID_DROP_TREATS, MENU_ID_FOCUS_MODE, MENU_ID_LASER, MENU_ID_LOOK_AT_ME, MENU_ID_NAP_TIME,
     MENU_ID_OPEN_ABOUT, MENU_ID_OPEN_DEV_SITE, MENU_ID_OPEN_ISSUES, MENU_ID_OPEN_REPO,
-    MENU_ID_PARTY_MODE, MENU_ID_QUIT, MENU_ID_RESET_CONFIG, MENU_ID_TOGGLE_AUTO_PAUSE,
+    MENU_ID_PARTY_MODE, MENU_ID_QUIT, MENU_ID_RESET_CONFIG, MENU_ID_SPIN_PETS,
+    MENU_ID_TOGGLE_AUTO_PAUSE,
     MENU_ID_TOGGLE_MENU, MENU_ID_TOGGLE_NAMES, MENU_ID_TOGGLE_PAUSE, MENU_ID_TOGGLE_SPEECH,
     MENU_ID_TOGGLE_TOOLTIPS, MENU_ID_TOGGLE_VISIBLE, MENU_ID_TOSS_BALL, MENU_ID_TOSS_TENNIS,
     MENU_ID_TOSS_YARN,
@@ -91,6 +92,8 @@ impl Tray {
         );
         let look_item = MenuItem::with_id(MENU_ID_LOOK_AT_ME, "Look at Me!", true, None);
         let party_item = MenuItem::with_id(MENU_ID_PARTY_MODE, "Party Mode (ball shower)", true, None);
+        let spin_item = MenuItem::with_id(MENU_ID_SPIN_PETS, "Spin! (dizzy trick)", true, None);
+        let nap_item = MenuItem::with_id(MENU_ID_NAP_TIME, "Nap Time!", true, None);
         let pause_item = CheckMenuItem::with_id(
             MENU_ID_TOGGLE_PAUSE,
             "Pause Motion (0% CPU)",
@@ -249,6 +252,8 @@ impl Tray {
             &call_item,
             &look_item,
             &party_item,
+            &spin_item,
+            &nap_item,
             &pause_item,
             &focus_item,
             &PredefinedMenuItem::separator(),

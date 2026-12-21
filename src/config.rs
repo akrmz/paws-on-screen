@@ -166,6 +166,10 @@ pub struct Config {
     pub show_speech_bubbles: bool,
     /// Simulation speed percentage (50..=200; default 100 = 1.0x).
     pub speed_percent: u16,
+    /// Lifetime ball/toy throws persisted in config.toml.
+    pub total_throws: u32,
+    /// Lifetime times pets were petted/double-clicked persisted in config.toml.
+    pub total_pats: u32,
     pub hotkeys: HotkeyConfig,
 }
 
@@ -182,6 +186,8 @@ impl Default for Config {
             show_pet_names: true,
             show_speech_bubbles: true,
             speed_percent: 100,
+            total_throws: 0,
+            total_pats: 0,
             hotkeys: HotkeyConfig::default(),
         }
     }
@@ -366,6 +372,8 @@ mod tests {
             show_pet_names: false,
             show_speech_bubbles: false,
             speed_percent: 150,
+            total_throws: 12,
+            total_pats: 7,
             hotkeys: HotkeyConfig {
                 toggle_visible: "Ctrl+Shift+P".into(),
                 ..HotkeyConfig::default()
@@ -403,6 +411,8 @@ mod tests {
             show_pet_names: true,
             show_speech_bubbles: true,
             speed_percent: 999,
+            total_throws: 0,
+            total_pats: 0,
             hotkeys: HotkeyConfig {
                 toggle_visible: "P".into(), // no modifier -> invalid
                 toggle_laser: "ctrl + alt + l".into(),
