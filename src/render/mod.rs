@@ -521,12 +521,15 @@ fn draw_pet(canvas: &mut Canvas, pet: &Pet, scale: u8, time: f32) -> Option<Rect
     // and bottom-aligned on Y, matching `hit_rect`.
     let cx = pet.pos.x.round() as i32;
     let feet = pet.pos.y.round() as i32;
-    let x = cx - (size * s) / 2;
-    let y = feet - size * s;
-    // The contact shadow goes down first so the sprite always sits on top.
+    // Lively micro-motion offsets keep every gait and idle feeling alive.
+    let (bob_x, bob_y) = pet_motion_offset(pet, s, time);
+    let x = cx - (size * s) / 2 + bob_x;
+    let y = feet - size * s + bob_y;
+    // Contact shadow stays anchored firmly to the ground even during hops.
     draw_pet_shadow(canvas, cx, feet, s);
-    canvas.blit_indexed(pattern, palette, x, y, s, pet.facing < 0);
-    let mut dirty = Rect::new(x, y, size * s, size * s);
+    let outline_rgb = palette[b'o' as usize];
+    canvas.blit_outlined(pattern, palette, outline_rgb, x, y, s, pet.facing < 0);
+    let mut dirty = Rect::new(x, y, size * s, size * s).union(&Rect::new(cx - (size * s) / 2, feet - size * s, size * s, size * s));
 
     let Some(bubble) = pet.emote else {
         return Some(dirty);
@@ -551,6 +554,62 @@ fn draw_pet(canvas: &mut Canvas, pet: &Pet, scale: u8, time: f32) -> Option<Rect
         dirty = dirty.union(&Rect::new(ex, ey, w * s, h * s));
     }
     Some(dirty)
+}
+
+/// Subtle, lively per-state micro-motion offsets `(dx, dy)` in screen pixels.
+/// Keeps gaits bouncy and expressive (trot hop, gallop arc, happy pet wiggle,
+/// stalking tremor, pendulum sway while dragged) without altering physics.
+fn pet_motion_offset(pet: &Pet, scale: i32, time: f32) -> (i32, i32) {
+    use crate::sim::PetState;
+    if pet.land_timer > 0.0 || pet.stretch_timer > 0.0 {
+        return (0, 0);
+    }
+    let s = scale.max(1);
+    match pet.state {
+        PetState::Walk => {
+            let phase = (pet.state_time * if pet.species.is_dog() { 9.0 } else { 8.0 }) as usize % 4;
+            if phase == 1 || phase == 3 {
+                (0, -s)
+            } else {
+                (0, 0)
+            }
+        }
+        PetState::Run => {
+            let phase = (pet.state_time * if pet.species.is_dog() { 14.0 } else { 12.0 }) as usize % 4;
+            if phase == 1 || phase == 2 {
+                (0, -2 * s)
+            } else {
+                (0, 0)
+            }
+        }
+        PetState::Petted => {
+            let wiggle = ((time * 9.0 + pet.id as f32).sin() * 0.6).round() as i32;
+            (wiggle * s, 0)
+        }
+        PetState::Stalk => {
+            let tense = if pet.state_time > 0.35 {
+                ((time * 24.0 + pet.id as f32).sin() * 0.6).round() as i32
+            } else {
+                0
+            };
+            (tense * s, 0)
+        }
+        PetState::PlayBow => {
+            let bounce = if ((time * 7.0 + pet.id as f32).sin()) > 0.35 { -s } else { 0 };
+            (0, bounce)
+        }
+        PetState::Dragged => {
+            let sway = (-pet.vel.x * 0.015).clamp(-3.0, 3.0).round() as i32;
+            let bob = ((time * 8.0 + pet.id as f32).sin() * 0.7).round() as i32;
+            (sway * s, bob * s)
+        }
+        PetState::Idle if pet.species.is_dog() => {
+            // Excited happy dog bounce every few seconds.
+            let cycle = (time * 1.4 + pet.id as f32 * 0.9) % 4.0;
+            if cycle > 3.72 { (0, -s) } else { (0, 0) }
+        }
+        _ => (0, 0),
+    }
 }
 
 /// Dithered contact shadow under a pet, using the precomputed `SHADOW_CELLS`
@@ -889,10 +948,12 @@ mod tests {
     fn ground_shadow_anchors_each_pet_and_stays_inside_its_dirty_box() {
         let (mut world, mut renderer) = world_with_pet(0, Vec2::new(160.0, 220.0), 1);
         renderer.render_world(&mut world, 0.0);
-        // Shadow fringe pixel: one row above the feet, 4 px left of center
-        // (between the front and hind paws, where the sprite is transparent).
-        let idx = 219usize * W as usize + 156usize;
-        assert_eq!(renderer.frame()[idx], SHADOW_RGB);
+        // Shadow fringe pixel: one row above the feet, 3 px left of center
+        // (under the belly between the paws, clear of the crisp paw outline).
+        assert!(
+            renderer.frame()[217usize * W as usize..220usize * W as usize].contains(&SHADOW_RGB),
+            "expected ground shadow pixels beneath the cat"
+        );
         // The shadow never extends past the sprite's dirty rect.
         let dirty = renderer.dirty_bounds().unwrap();
         for y in 0..H as i32 {
@@ -903,13 +964,17 @@ mod tests {
                 }
             }
         }
-        // A dog gets the same shadow treatment under its 24px sprite.
+        // A dog gets the same shadow treatment under its 32px sprite.
         let mut world = World::new(W as f32, H as f32, 220.0, 1, false, false, 3);
         let personality = Personality::random(Species::Dog, &mut world.rng);
         world.pets.push(Pet::new(1, Species::Dog, 0, Vec2::new(160.0, 220.0), 1, personality));
         let mut renderer = Renderer::with_mode(W, H, PixelMode::ColorKey);
         renderer.render_world(&mut world, 0.0);
-        assert_eq!(renderer.frame()[219usize * W as usize + 156usize], SHADOW_RGB);
+        let dog_has_shadow = (216usize..220usize).any(|y| {
+            (150usize..170usize)
+                .any(|x| renderer.frame()[y * W as usize + x] == SHADOW_RGB)
+        });
+        assert!(dog_has_shadow, "expected ground shadow pixels beneath the dog");
     }
 
     #[test]
@@ -921,5 +986,56 @@ mod tests {
         world.pets[0].state = PetState::Sit;
         renderer.render_world(&mut world, 0.0);
         assert_ne!(sleeping, renderer.frame());
+    }
+
+    #[test]
+    fn pet_outline_seals_edges_for_white_backgrounds_and_dog_has_no_face_holes() {
+        // Every dog frame's muzzle/head rows (8..20) must have zero isolated '.' holes.
+        for (fi, frame) in pat_dog_frames().iter().enumerate() {
+            for r in 8..20 {
+                let b = frame[r].as_bytes();
+                for c in 1..b.len() - 1 {
+                    if b[c] == b'.' {
+                        let left_solid = b[c - 1] != b'.';
+                        let right_solid = b[c + 1] != b'.';
+                        assert!(
+                            !(left_solid && right_solid && matches!(b[c - 1], b'w' | b'l' | b'b' | b'd')),
+                            "dog frame {fi} row {r} col {c} has an interior hole"
+                        );
+                    }
+                }
+            }
+        }
+        // Check a Calico cat rendered in Alpha mode gets a crisp dark ink outline.
+        let (mut world, _) = world_with_pet(2, Vec2::new(160.0, 220.0), 1);
+        let mut renderer = Renderer::with_mode(W, H, PixelMode::Alpha);
+        renderer.render_world(&mut world, 0.0);
+        let outline_argb = PixelMode::Alpha.opaque(sprites::pet_palette(Species::Cat, 2)[b'o' as usize]);
+        let outline_px = renderer.frame().iter().filter(|&&p| p == outline_argb).count();
+        assert!(outline_px > 120, "expected bold dark outline pixels, got {outline_px}");
+    }
+
+    fn pat_dog_frames() -> &'static [&'static [&'static str]; patterns::DOG_FRAME_COUNT] {
+        &patterns::DOG_FRAMES
+    }
+
+    #[test]
+    fn pet_motion_offset_animates_gaits_and_drag_sway() {
+        let mut rng = Rng::new(1);
+        let mut pet = Pet::new(
+            1,
+            Species::Dog,
+            0,
+            Vec2::new(100.0, 200.0),
+            1,
+            Personality::random(Species::Dog, &mut rng),
+        );
+        pet.state = PetState::Run;
+        pet.state_time = 1.5 / 14.0;
+        assert!(pet_motion_offset(&pet, 2, 0.0).1 < 0, "gallop mid-stride should lift upward");
+
+        pet.state = PetState::Dragged;
+        pet.vel = Vec2::new(180.0, 0.0);
+        assert!(pet_motion_offset(&pet, 2, 0.0).0 < 0, "dragged pet should trail behind motion");
     }
 }

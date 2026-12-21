@@ -217,6 +217,100 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// Blit an indexed sprite with a crisp 1px dark-ink contour around every
+    /// exposed non-outline pixel (strictly inside the pattern's bounding box).
+    /// This keeps white paws, cream fur, tails and muzzles razor-sharp on pure
+    /// white backgrounds without altering the sprite's hit box or dirty rect.
+    #[allow(clippy::too_many_arguments)]
+    pub fn blit_outlined(
+        &mut self,
+        pattern: &[&str],
+        lookup: &[u32; 256],
+        outline_rgb: u32,
+        x: i32,
+        y: i32,
+        scale: i32,
+        flip_x: bool,
+    ) {
+        let scale = scale.max(1);
+        let rows = pattern.len();
+        let cols = pattern.first().map_or(0, |r| r.len());
+        if rows == 0 || cols == 0 {
+            return;
+        }
+        let sprite_w = cols as i32 * scale;
+        let sprite_h = rows as i32 * scale;
+        if x + sprite_w <= 0 || x >= self.width || y + sprite_h <= 0 || y >= self.height {
+            return;
+        }
+
+        let outline_color = self.mode.opaque(outline_rgb);
+        let alpha_mask = self.mode.alpha_mask();
+        let w = self.width as usize;
+
+        let is_solid = |r: usize, c: usize| -> bool {
+            let b = pattern[r].as_bytes()[c];
+            b != b'.' && b != b' ' && lookup[b as usize] != 0
+        };
+        let is_outline_role = |r: usize, c: usize| -> bool {
+            let b = pattern[r].as_bytes()[c];
+            b == b'o'
+        };
+
+        for (row_idx, row) in pattern.iter().enumerate() {
+            let py = y + row_idx as i32 * scale;
+            if py + scale <= 0 || py >= self.height {
+                continue;
+            }
+            let dy_start = (-py).max(0);
+            let dy_end = scale.min(self.height - py);
+            let bytes = row.as_bytes();
+
+            for (col_idx, &ch) in bytes.iter().enumerate() {
+                let raw = if ch == b'.' || ch == b' ' {
+                    0
+                } else {
+                    lookup[ch as usize]
+                };
+                let color = if raw != 0 {
+                    raw | alpha_mask
+                } else {
+                    // Draw a crisp dark outline on empty cells touching any
+                    // non-outline solid pixel (4-connected).
+                    let touch = (row_idx > 0 && is_solid(row_idx - 1, col_idx) && !is_outline_role(row_idx - 1, col_idx))
+                        || (row_idx + 1 < rows && is_solid(row_idx + 1, col_idx) && !is_outline_role(row_idx + 1, col_idx))
+                        || (col_idx > 0 && is_solid(row_idx, col_idx - 1) && !is_outline_role(row_idx, col_idx - 1))
+                        || (col_idx + 1 < cols && is_solid(row_idx, col_idx + 1) && !is_outline_role(row_idx, col_idx + 1));
+                    if !touch {
+                        continue;
+                    }
+                    outline_color
+                };
+
+                let col = if flip_x {
+                    cols as i32 - 1 - col_idx as i32
+                } else {
+                    col_idx as i32
+                };
+                let px = x + col * scale;
+                if px + scale <= 0 || px >= self.width {
+                    continue;
+                }
+                if scale == 1 {
+                    self.pixels[(py + dy_start) as usize * w + px as usize] = color;
+                } else {
+                    let dx_start = (-px).max(0);
+                    let dx_end = scale.min(self.width - px);
+                    for dy in dy_start..dy_end {
+                        let start = (py + dy) as usize * w + (px + dx_start) as usize;
+                        let end = start + (dx_end - dx_start) as usize;
+                        self.pixels[start..end].fill(color);
+                    }
+                }
+            }
+        }
+    }
+
     /// Draw a filled circle (clipped). `cx`/`cy`/`radius` are in pixels.
     pub fn fill_circle(&mut self, cx: f32, cy: f32, radius: f32, color: u32) {
         if radius <= 0.0 {

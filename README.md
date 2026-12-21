@@ -9,7 +9,7 @@
   <a href="https://github.com/akrmz/paws-on-screen/releases/latest"><img src="https://img.shields.io/github/v/release/akrmz/paws-on-screen?label=release&logo=github" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blueviolet" alt="Platforms: Windows, macOS, Linux">
   <img src="https://img.shields.io/badge/rust-1.92%2B-orange?logo=rust&logoColor=white" alt="Rust 1.92+">
-  <img src="https://img.shields.io/badge/tests-86%20passing-brightgreen" alt="86 tests passing">
+  <img src="https://img.shields.io/badge/tests-88%20passing-brightgreen" alt="88 tests passing">
   <img src="https://img.shields.io/badge/binary-~765%20KB-informational" alt="Binary size: about 765 KB">
   <a href="#license"><img src="https://img.shields.io/github/license/akrmz/paws-on-screen?color=green" alt="License: MIT"></a>
   <a href="https://github.com/akrmz/paws-on-screen/releases"><img src="https://img.shields.io/github/downloads/akrmz/paws-on-screen/total?label=downloads&logo=github" alt="Total downloads"></a>
@@ -154,7 +154,7 @@ packaging/             Inno Setup Windows installer & Linux .desktop entry
 ## Verification
 
 ```sh
-cargo test                                                        # 86 unit tests
+cargo test                                                        # 88 unit tests
 cargo clippy --all-targets -- -D warnings                         # Windows
 cargo clippy --target x86_64-unknown-linux-gnu --all-targets      # Linux
 cargo clippy --target aarch64-apple-darwin --all-targets          # macOS

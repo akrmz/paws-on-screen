@@ -825,8 +825,8 @@ impl World {
         let dx = new_x - self.pets[idx].pos.x;
         let pet = &mut self.pets[idx];
         pet.set_facing_from_dx(dx);
+        pet.vel = Vec2::new(pet.vel.x * 0.65 + (dx * 18.0) * 0.35, 0.0);
         pet.pos = Vec2::new(new_x, new_y);
-        pet.vel = Vec2::ZERO;
         pet.state = PetState::Dragged;
     }
 
@@ -1758,9 +1758,24 @@ impl World {
             return;
         }
 
-        // 6. Default: sit for a bit or take a stroll.
-        if self.rng.chance(0.35) {
+        // 6. Default: sit for a bit, glance around curiously, or take a stroll.
+        let roll = self.rng.next_f32();
+        if roll < 0.30 {
             pet.go(PetState::Sit, self.rng.range(1.5, 4.5));
+        } else if roll < 0.46 {
+            // Curious look-around (turn to inspect the desktop).
+            pet.facing = -pet.facing;
+            if self.rng.chance(0.4) {
+                pet.show_emote(Emote::Question, 0.9);
+            }
+            pet.next_think = self.time + self.rng.range(0.6, 1.3);
+        } else if roll < 0.56 && matches!(pet.surface, Surface::Floor) {
+            // Joyful little hop on the spot!
+            let start = pet.pos;
+            let hop = (if pet.species.is_dog() { 20.0 } else { 16.0 }) * s;
+            pet.jump = Some(JumpArc::new(start, start, start.y - hop, 0.34, pet.surface));
+            pet.go(PetState::Jump, 0.34);
+            pet.next_think = self.time + self.rng.range(0.8, 1.5);
         } else {
             pet.target = Some(self.random_walk_target(pet));
             pet.go(PetState::Walk, self.rng.range(2.5, 6.0));
@@ -1927,7 +1942,10 @@ impl World {
             return;
         };
         let dx = target.x - pet.pos.x;
-        let step = self.walk_speed() * dt;
+        // Organic ease-in / ease-out walking cadence instead of flat sliding.
+        let ease_in = (pet.state_time / 0.18).clamp(0.45, 1.0);
+        let ease_out = (dx.abs() / (18.0 * s)).clamp(0.55, 1.0);
+        let step = self.walk_speed() * ease_in * ease_out * dt;
         if dx.abs() <= step.max(2.0) {
             pet.pos.x = target.x;
             self.clamp_pet_x(pet);
@@ -1944,7 +1962,6 @@ impl World {
             pet.go(PetState::Idle, 0.0);
             pet.next_think = self.time + self.rng.range(0.3, 0.9);
         }
-        let _ = s;
     }
 
     fn step_run(&mut self, pet: &mut Pet, dt: f32) {
@@ -2055,13 +2072,25 @@ impl World {
             return;
         };
         let dx = target.x - pet.pos.x;
+        let was_facing = pet.facing;
         pet.set_facing_from_dx(dx);
-        let step = (self.run_speed() * dt).min(dx.abs());
+        // Kick up a tiny dust puff when reversing sharply or sprinting hard.
+        if pet.emit_timer <= 0.0 || was_facing != pet.facing {
+            pet.emit_timer = self.rng.range(0.18, 0.28);
+            self.emit(
+                SimEventKind::Dust { count: 1 },
+                pet.pos + Vec2::new(-pet.facing as f32 * 8.0 * s, -s),
+            );
+        }
+        let ease_in = (pet.state_time / 0.14).clamp(0.55, 1.0);
+        let step = (self.run_speed() * ease_in * dt).min(dx.abs());
         pet.pos.x += dx.signum() * step;
         self.clamp_pet_x(pet);
         if dx.abs() <= 8.0 {
             if pet.state_duration > 0.0 && pet.state_time < pet.state_duration {
+                // Playful reversal dust burst before sprinting the other way.
                 pet.target = Some(self.random_walk_target(pet));
+                self.emit(SimEventKind::Dust { count: 2 }, pet.pos);
             } else {
                 pet.target = None;
                 pet.go(PetState::Idle, 0.4);
@@ -2073,7 +2102,6 @@ impl World {
             pet.go(PetState::Idle, 0.4);
             pet.next_think = self.time + self.rng.range(0.4, 1.0);
         }
-        let _ = s;
     }
 
     /// Handles Run/Walk states that are pursuing a toy. Returns true if the
