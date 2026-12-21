@@ -8,6 +8,7 @@ use winit::window::Window;
 
 use super::clamp_regions;
 use crate::math::Rect;
+use crate::TRANSPARENT_KEY_RGB;
 
 pub struct SoftPresenter {
     // Kept alive for the lifetime of the surface.
@@ -61,7 +62,18 @@ impl SoftPresenter {
                 let start = y as usize * stride + region.x as usize;
                 let end = start + region.w as usize;
                 if end <= frame.len() && end <= buffer.len() {
-                    buffer[start..end].copy_from_slice(&frame[start..end]);
+                    // Stamp alpha=0xFF on every non-key pixel so Windows DWM
+                    // always treats animals as 100% solid opaque (never ghostly
+                    // or translucent on white, semi-white or dark backgrounds).
+                    // Empty key pixels stay exact `TRANSPARENT_KEY_RGB` so
+                    // `LWA_COLORKEY` punches them out cleanly.
+                    for (dst, &px) in buffer[start..end].iter_mut().zip(&frame[start..end]) {
+                        *dst = if px == TRANSPARENT_KEY_RGB {
+                            TRANSPARENT_KEY_RGB
+                        } else {
+                            0xFF00_0000 | (px & 0x00FF_FFFF)
+                        };
+                    }
                 }
             }
         }

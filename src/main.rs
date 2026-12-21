@@ -535,7 +535,12 @@ impl App {
         let attrs = Window::default_attributes()
             .with_title("PawsOnScreen")
             .with_decorations(false)
-            .with_transparent(true)
+            // On Windows, winit's `with_transparent(true)` calls
+            // `DwmEnableBlurBehindWindow`, which makes DWM treat 0x00RRGGBB
+            // GDI pixels as alpha=0 (washed out / white / transparent over any
+            // background!). Windows uses `WS_EX_LAYERED` + `LWA_COLORKEY`
+            // exclusively instead. Linux & macOS keep `with_transparent(true)`.
+            .with_transparent(!cfg!(windows))
             .with_resizable(false)
             .with_window_level(WindowLevel::AlwaysOnTop)
             .with_visible(true)

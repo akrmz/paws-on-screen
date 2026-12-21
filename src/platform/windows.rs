@@ -17,7 +17,8 @@ use windows::Win32::Foundation::{
     CloseHandle, GetLastError, COLORREF, ERROR_ALREADY_EXISTS, HANDLE, HWND, LPARAM, POINT, RECT,
 };
 use windows::Win32::Graphics::Dwm::{
-    DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS,
+    DwmEnableBlurBehindWindow, DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS,
+    DWM_BB_ENABLE, DWM_BLURBEHIND,
 };
 use windows::Win32::Graphics::Gdi::{
     EnumDisplayMonitors, GetMonitorInfoW, MonitorFromWindow, HDC, HMONITOR, MONITORINFO,
@@ -145,6 +146,15 @@ impl Overlay {
                 style &= !WS_EX_TRANSPARENT.0;
             }
             SetWindowLongPtrW(self.hwnd, GWL_EXSTYLE, style as isize);
+            // Ensure DWM blur-behind is explicitly off so it never blends
+            // GDI pixels as translucent over white/semi-white/dark backgrounds.
+            let bb = DWM_BLURBEHIND {
+                dwFlags: DWM_BB_ENABLE,
+                fEnable: false.into(),
+                hRgnBlur: Default::default(),
+                fTransitionOnMaximized: false.into(),
+            };
+            let _ = DwmEnableBlurBehindWindow(self.hwnd, &bb);
             let _ = SetLayeredWindowAttributes(
                 self.hwnd,
                 COLORREF(KEY_COLORREF),
