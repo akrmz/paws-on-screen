@@ -1,0 +1,71 @@
+name: X11 overlay check
+
+on:
+  workflow_dispatch:
+
+jobs:
+  x11:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install X11 test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb x11-utils x11-xserver-utils imagemagick xcompmgr openbox libx11-6 libxcb1 libxkbcommon0 libwayland-client0
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: cargo build --release --locked
+      - name: Run under Xvfb (composited and bare)
+        run: |
+          set -x
+          Xvfb :99 -screen 0 1280x720x24 +extension Composite +extension RANDR +extension XFIXES +extension XShape > /tmp/xvfb.log 2>&1 &
+          sleep 2
+          export DISPLAY=:99
+          xsetroot -solid '#00ff00'
+          openbox > /tmp/openbox.log 2>&1 &
+          sleep 1
+          xdpyinfo | grep -iE "depth|composite|shape|randr" | head -20
+          echo "=== composited run ==="
+          xcompmgr -c > /tmp/xcompmgr.log 2>&1 &
+          COMP=$!
+          sleep 1
+          xprop -root _NET_SUPPORTING_WM_CHECK
+          ./target/release/paws-on-screen > /tmp/app_comp.log 2>&1 &
+          APP=$!
+          sleep 4
+          echo "--- app log (composited) ---"; cat /tmp/app_comp.log
+          import -window root /tmp/shot_comp.png
+          xwininfo -root -tree | head -30
+          kill $APP 2>/dev/null || true
+          sleep 1
+          kill $COMP 2>/dev/null || true
+          sleep 1
+          echo "=== bare run (no compositor) ==="
+          ./target/release/paws-on-screen > /tmp/app_bare.log 2>&1 &
+          APP=$!
+          sleep 4
+          echo "--- app log (bare) ---"; cat /tmp/app_bare.log
+          import -window root /tmp/shot_bare.png
+          kill $APP 2>/dev/null || true
+          echo "=== composited histogram ==="
+          convert /tmp/shot_comp.png -format %c histogram:info:- | sort -rn | head -12
+          echo "=== bare histogram ==="
+          convert /tmp/shot_bare.png -format %c histogram:info:- | sort -rn | head -12
+          echo "=== pixel samples comp (corner 5,5 / center) ==="
+          convert /tmp/shot_comp.png -crop 1x1+5+5 txt:- | tail -1
+          convert /tmp/shot_comp.png -crop 1x1+640+360 txt:- | tail -1
+          echo "=== pixel samples bare ==="
+          convert /tmp/shot_bare.png -crop 1x1+5+5 txt:- | tail -1
+          convert /tmp/shot_bare.png -crop 1x1+640+360 txt:- | tail -1
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: x11-shots
+          path: |
+            /tmp/shot_*.png
+            /tmp/app_*.log
+            /tmp/xcompmgr.log
+            /tmp/xvfb.log
