@@ -161,6 +161,14 @@ cargo clippy --target aarch64-apple-darwin --all-targets          # macOS
 cargo build --release                                             # stripped release binary
 ```
 
+## About
+
+Created and maintained by **[@akrmz](https://github.com/akrmz)**.
+
+- **Repository:** https://github.com/akrmz/paws-on-screen
+- **Releases:** https://github.com/akrmz/paws-on-screen/releases
+- **Issues & feedback:** https://github.com/akrmz/paws-on-screen/issues
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
