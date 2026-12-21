@@ -43,18 +43,18 @@ jobs:
             target: x86_64-unknown-linux-gnu
             suffix: linux-x86_64
             run_tests: true
-          # Both macOS architectures are cross-compiled on the Intel runner.
-          # Only run host tests once (on x86_64) to avoid duplicate test runs.
+          # macos-15 runners are Apple Silicon (arm64): run tests natively on
+          # arm64 (fast, no Rosetta) and cross-compile x86_64.
           - label: macOS Intel
             os: macos-15
             target: x86_64-apple-darwin
             suffix: macos-x86_64
-            run_tests: true
+            run_tests: false
           - label: macOS Apple Silicon
             os: macos-15
             target: aarch64-apple-darwin
             suffix: macos-arm64
-            run_tests: false
+            run_tests: true
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -62,17 +62,18 @@ jobs:
       - name: Resolve and validate version
         id: version
         shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             v="${GITHUB_REF_NAME#v}"
           else
-            v="${{ inputs.version }}"
-            v="${v#v}"
+            v="${INPUT_VERSION#v}"
           fi
           v="$(printf '%s' "$v" | tr -d '[:space:]')"
-          if [ -z "$v" ]; then
-            echo "::error::Could not determine a release version"
+          if ! printf '%s' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$'; then
+            echo "::error::Invalid or missing release version: '$v'"
             exit 1
           fi
           cargo_ver="$(awk -F'"' '/^version = / { print $2; exit }' Cargo.toml)"
@@ -109,11 +110,15 @@ jobs:
       - name: Package Windows (installer + portable zip)
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          VER: ${{ steps.version.outputs.value }}
+          SUFFIX: ${{ matrix.suffix }}
+          TARGET: ${{ matrix.target }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $ver = '${{ steps.version.outputs.value }}'
-          $suffix = '${{ matrix.suffix }}'
-          $exe = "target/${{ matrix.target }}/release/paws-on-screen.exe"
+          $ver = $env:VER
+          $suffix = $env:SUFFIX
+          $exe = "target/$env:TARGET/release/paws-on-screen.exe"
           if (-not (Test-Path $exe)) { throw "Missing binary: $exe" }
           Copy-Item $exe staging/paws-on-screen.exe
           Compress-Archive -Path staging/* -DestinationPath "dist/PawsOnScreen-$ver-$suffix.zip" -Force
@@ -143,11 +148,15 @@ jobs:
       - name: Package macOS (.app, .dmg, .tar.gz)
         if: runner.os == 'macOS'
         shell: bash
+        env:
+          VER: ${{ steps.version.outputs.value }}
+          SUFFIX: ${{ matrix.suffix }}
+          TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          ver='${{ steps.version.outputs.value }}'
-          suffix='${{ matrix.suffix }}'
-          bin="target/${{ matrix.target }}/release/paws-on-screen"
+          ver="$VER"
+          suffix="$SUFFIX"
+          bin="target/${TARGET}/release/paws-on-screen"
           test -f "$bin"
 
           app="staging/PawsOnScreen.app"
@@ -210,18 +219,24 @@ jobs:
       - name: Package Linux (.tar.gz + .deb)
         if: runner.os == 'Linux'
         shell: bash
+        env:
+          VER: ${{ steps.version.outputs.value }}
+          SUFFIX: ${{ matrix.suffix }}
+          TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          ver='${{ steps.version.outputs.value }}'
-          suffix='${{ matrix.suffix }}'
-          bin="target/${{ matrix.target }}/release/paws-on-screen"
+          ver="$VER"
+          suffix="$SUFFIX"
+          bin="target/${TARGET}/release/paws-on-screen"
           test -f "$bin"
           cp "$bin" staging/
           cp packaging/linux/paws-on-screen.desktop staging/
           cp packaging/icons/paws-on-screen-256.png staging/paws-on-screen.png
           tar -czf "dist/PawsOnScreen-$ver-$suffix.tar.gz" -C staging paws-on-screen paws-on-screen.desktop paws-on-screen.png README.md LICENSE
-          cargo deb --no-build --target ${{ matrix.target }} --output "dist/PawsOnScreen-$ver-$suffix.deb"
+          cargo deb --no-build --target "$TARGET" --output "dist/PawsOnScreen-$ver-$suffix.deb"
           test -f "dist/PawsOnScreen-$ver-$suffix.deb"
+          dpkg-deb -c "dist/PawsOnScreen-$ver-$suffix.deb" | grep -q "usr/share/applications/paws-on-screen.desktop"
+          dpkg-deb -c "dist/PawsOnScreen-$ver-$suffix.deb" | grep -q "usr/share/icons/hicolor/256x256/apps/paws-on-screen.png"
 
       - name: Verify packages and summarize sizes
         shell: bash
@@ -253,13 +268,14 @@ jobs:
       - name: Resolve tag
         id: tag
         shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             t="${GITHUB_REF_NAME}"
           else
-            v="${{ inputs.version }}"
-            v="$(printf '%s' "$v" | tr -d '[:space:]')"
+            v="$(printf '%s' "$INPUT_VERSION" | tr -d '[:space:]')"
             case "$v" in v*) t="$v" ;; *) t="v$v" ;; esac
           fi
           echo "value=$t" >> "$GITHUB_OUTPUT"
@@ -316,9 +332,9 @@ jobs:
             | **Linux x86_64** | `PawsOnScreen-<ver>-linux-x86_64.deb` / `.tar.gz` | Debian/Ubuntu `.deb` or tarball. Transparent on X11, XWayland, **and pure Wayland (`wl_shm` ARGB8888)**. |
 
             ### Highlights
-            - **Zero black background everywhere:** native `wl_shm` `ARGB8888` on pure Wayland, ARGB / `XShape` on X11, premultiplied sRGB `CGImage` on macOS, `LWA_COLORKEY` on Windows.
-            - **Consistent colors across displays:** macOS `kCGColorSpaceSRGB`, X11 exact visual RGB mask packing, and full 3D shading ramps for every breed (including fixed Husky/Golden/Shiba ramps + Russian Blue, Cream, and Beagle).
-            - **In-app Quick Menu & mood tags:** right-click any pet (or press `Ctrl+Alt+M`) for instant controls; hover for breed & mood pills; double-click for a joyful hop; `Ctrl+Alt+C` to call all pets.
+            - **Zero black background everywhere:** native `wl_shm` `ARGB8888` + per-entity input regions on pure Wayland, ARGB / `XShape` on X11/XWayland/WSLg, premultiplied sRGB `CGImage` (dirty-rect buffered) on macOS, solid `0xFF` alpha `LWA_COLORKEY` on Windows.
+            - **Interactive toys, speech bubbles & funny tricks:** grab/carry/fling balls (even from a dog's mouth!), right-click to remove, 60+ comic quips, `Look at Me!`, `Spin!`, `Nap Time!`, combo Easter egg, ball stealing (`YOINK!`), faceplants, and persisted lifetime stats.
+            - **Easy setup & diagnostics:** one-line SHA256-verified installers (`install.sh` / `install.ps1`), custom tabby+paw icon across all OSes, `About` tab crediting `akram` (`akrm.eu.org`), English & Arabic READMEs, and `--debug-input`.
 
             ### First-launch notes
             - **macOS**: ad-hoc signed (not notarized). If Gatekeeper blocks it, right-click → **Open**, or run `xattr -dr com.apple.quarantine /Applications/PawsOnScreen.app`.

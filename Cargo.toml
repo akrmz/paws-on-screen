@@ -125,9 +125,9 @@ copyright = "2026, akrmz"
 license-file = "LICENSE"
 extended-description = """PawsOnScreen is a tiny native desktop-pet world written in pure Rust.
 Cats and dogs roam your desktop, chase critters, nap and play.
-On Linux the transparent overlay, click-through, cursor tracking, window
-perching, tray menu and global hotkeys work on X11 and on Wayland sessions
-through XWayland. A pure Wayland session falls back to an opaque window."""
+On Linux, transparent overlay rendering and direct pet/toy interaction work on
+X11, XWayland (including WSLg), and pure Wayland via native wl_shm ARGB8888
+and per-entity input regions, with a StatusNotifierItem (ksni) tray menu."""
 depends = "$auto"
 recommends = "libx11-6, libxcb1, libxkbcommon0, libwayland-client0"
 section = "games"
