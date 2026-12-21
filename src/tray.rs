@@ -17,8 +17,11 @@ pub const MENU_ID_TOSS_TENNIS: &str = "toss-tennis";
 pub const MENU_ID_TOSS_BALL: &str = "toss-ball";
 pub const MENU_ID_DROP_TREATS: &str = "drop-treats";
 pub const MENU_ID_CALL_PETS: &str = "call-pets";
+pub const MENU_ID_LOOK_AT_ME: &str = "look-at-me";
+pub const MENU_ID_CLEAR_TOYS: &str = "clear-toys";
 pub const MENU_ID_TOGGLE_MENU: &str = "toggle-menu";
 pub const MENU_ID_TOGGLE_TOOLTIPS: &str = "toggle-tooltips";
+pub const MENU_ID_TOGGLE_SPEECH: &str = "toggle-speech";
 pub const MENU_ID_TOGGLE_AUTO_PAUSE: &str = "toggle-auto-pause";
 pub const MENU_ID_PARTY_MODE: &str = "party-mode";
 pub const MENU_ID_TOGGLE_PAUSE: &str = "toggle-pause";
@@ -52,10 +55,16 @@ pub enum TrayAction {
     DropTreats,
     /// Summon awake pets playfully to the cursor (Ctrl+Alt+C by default).
     CallPets,
+    /// Make every awake pet turn, look at the user, and say something cute.
+    LookAtMe,
+    /// Pop and remove all toys currently on the screen.
+    ClearToys,
     /// Open or close the floating pixel-art quick menu (Ctrl+Alt+M by default).
     ToggleMenu,
     /// Toggle hover breed + mood tags above pets.
     ToggleTooltips,
+    /// Toggle floating speech bubbles above pets.
+    ToggleSpeech,
     /// Toggle automatic pause/hide for fullscreen apps.
     ToggleAutoPause,
     /// Freeze or resume simulation in place (0 FPS while paused, pets stay visible).
@@ -111,8 +120,11 @@ pub fn parse_menu_id(id: &str) -> Option<TrayAction> {
         MENU_ID_TOSS_BALL => Some(TrayAction::TossBall),
         MENU_ID_DROP_TREATS => Some(TrayAction::DropTreats),
         MENU_ID_CALL_PETS => Some(TrayAction::CallPets),
+        MENU_ID_LOOK_AT_ME => Some(TrayAction::LookAtMe),
+        MENU_ID_CLEAR_TOYS => Some(TrayAction::ClearToys),
         MENU_ID_TOGGLE_MENU => Some(TrayAction::ToggleMenu),
         MENU_ID_TOGGLE_TOOLTIPS => Some(TrayAction::ToggleTooltips),
+        MENU_ID_TOGGLE_SPEECH => Some(TrayAction::ToggleSpeech),
         MENU_ID_TOGGLE_AUTO_PAUSE => Some(TrayAction::ToggleAutoPause),
         MENU_ID_PARTY_MODE => Some(TrayAction::PartyMode),
         MENU_ID_TOGGLE_PAUSE => Some(TrayAction::TogglePause),
@@ -190,8 +202,11 @@ mod tests {
             (MENU_ID_TOSS_BALL, TrayAction::TossBall),
             (MENU_ID_DROP_TREATS, TrayAction::DropTreats),
             (MENU_ID_CALL_PETS, TrayAction::CallPets),
+            (MENU_ID_LOOK_AT_ME, TrayAction::LookAtMe),
+            (MENU_ID_CLEAR_TOYS, TrayAction::ClearToys),
             (MENU_ID_TOGGLE_MENU, TrayAction::ToggleMenu),
             (MENU_ID_TOGGLE_TOOLTIPS, TrayAction::ToggleTooltips),
+            (MENU_ID_TOGGLE_SPEECH, TrayAction::ToggleSpeech),
             (MENU_ID_TOGGLE_AUTO_PAUSE, TrayAction::ToggleAutoPause),
             (MENU_ID_PARTY_MODE, TrayAction::PartyMode),
             (MENU_ID_TOGGLE_PAUSE, TrayAction::TogglePause),

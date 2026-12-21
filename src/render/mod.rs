@@ -420,7 +420,8 @@ impl Renderer {
             // Loose toys sit on the desktop layer; pets and critters draw over them.
             for toy in &world.toys {
                 if toy.alive && !toy.is_held() {
-                    dirty.push(draw_toy(&mut canvas, toy, scale, time));
+                    let dragged = world.dragging_toy == Some(toy.id);
+                    dirty.push(draw_toy(&mut canvas, toy, world.floor_y, scale, time, dragged));
                 }
             }
             for critter in &world.critters {
@@ -428,15 +429,17 @@ impl Renderer {
                     dirty.push(draw_critter(&mut canvas, critter, scale, time));
                 }
             }
+            let ball_carried = world.dragging_toy.is_some();
             for &idx in &order {
-                if let Some(rect) = draw_pet(&mut canvas, &pets[idx], scale, time) {
+                if let Some(rect) = draw_pet(&mut canvas, &pets[idx], scale, time, ball_carried) {
                     dirty.push(rect);
                 }
             }
             // Toys carried in a mouth sit above the carrier.
             for toy in &world.toys {
                 if toy.alive && toy.is_held() {
-                    dirty.push(draw_toy(&mut canvas, toy, scale, time));
+                    let dragged = world.dragging_toy == Some(toy.id);
+                    dirty.push(draw_toy(&mut canvas, toy, world.floor_y, scale, time, dragged));
                 }
             }
             if let Some(rect) = draw_laser(&mut canvas, world, scale) {
@@ -507,7 +510,13 @@ fn blit_centered(canvas: &mut Canvas, sprite: &SmallSprite, center: Vec2, scale:
     Rect::new(x, y, w, h)
 }
 
-fn draw_pet(canvas: &mut Canvas, pet: &Pet, scale: u8, time: f32) -> Option<Rect> {
+fn draw_pet(
+    canvas: &mut Canvas,
+    pet: &Pet,
+    scale: u8,
+    time: f32,
+    ball_carried: bool,
+) -> Option<Rect> {
     let s = scale.max(1) as i32;
     let size = match pet.species {
         crate::sim::Species::Cat => CAT_SPRITE_PX,
@@ -522,14 +531,26 @@ fn draw_pet(canvas: &mut Canvas, pet: &Pet, scale: u8, time: f32) -> Option<Rect
     let cx = pet.pos.x.round() as i32;
     let feet = pet.pos.y.round() as i32;
     // Lively micro-motion offsets keep every gait and idle feeling alive.
-    let (bob_x, bob_y) = pet_motion_offset(pet, s, time);
+    let (bob_x, bob_y) = pet_motion_offset(pet, s, time, ball_carried);
     let x = cx - (size * s) / 2 + bob_x;
     let y = feet - size * s + bob_y;
     // Contact shadow stays anchored firmly to the ground even during hops.
     draw_pet_shadow(canvas, cx, feet, s);
     let outline_rgb = palette[b'o' as usize];
     canvas.blit_outlined(pattern, palette, outline_rgb, x, y, s, pet.facing < 0);
-    let mut dirty = Rect::new(x, y, size * s, size * s).union(&Rect::new(cx - (size * s) / 2, feet - size * s, size * s, size * s));
+    let mut dirty = Rect::new(x, y, size * s, size * s)
+        .union(&Rect::new(cx - (size * s) / 2, feet - size * s, size * s, size * s));
+
+    let head_top = feet - size * s;
+    if let Some(bubble) = pet.speech {
+        if bubble.time_left > 0.0 && bubble.total > 0.0 {
+            if let Some(rect) = draw_speech_bubble(canvas, &bubble, cx, head_top - 2, pet.id, time)
+            {
+                dirty = dirty.union(&rect);
+            }
+            return Some(dirty);
+        }
+    }
 
     let Some(bubble) = pet.emote else {
         return Some(dirty);
@@ -546,7 +567,7 @@ fn draw_pet(canvas: &mut Canvas, pet: &Pet, scale: u8, time: f32) -> Option<Rect
     let max_x = (canvas.width - w * s - 2).max(2);
     let max_y = (canvas.height - h * s - 2).max(2);
     let ex = (cx - (w * s) / 2).clamp(2, max_x);
-    let ey = (feet - size * s - h * s - 2 + bob + pop).clamp(2, max_y);
+    let ey = (head_top - h * s - 2 + bob + pop).clamp(2, max_y);
     // Blink out over the final 0.15 s so the bubble vanishes softly.
     let blink = bubble.time_left < 0.15 && ((bubble.time_left * 24.0) as i32) % 2 == 0;
     if !blink {
@@ -556,35 +577,102 @@ fn draw_pet(canvas: &mut Canvas, pet: &Pet, scale: u8, time: f32) -> Option<Rect
     Some(dirty)
 }
 
+/// Crisp comic-style pixel-art speech bubble (warm cream fill + dark-espresso
+/// outline + tiny downward pointer tail) that pops cleanly over both pure white
+/// and pure dark wallpapers.
+fn draw_speech_bubble(
+    canvas: &mut Canvas,
+    bubble: &crate::sim::pet::SpeechBubble,
+    anchor_x: i32,
+    bottom_y: i32,
+    pet_id: u32,
+    time: f32,
+) -> Option<Rect> {
+    // Soft blink out over the final 0.18 s.
+    if bubble.time_left < 0.18 && ((bubble.time_left * 22.0) as i32) % 2 == 0 {
+        return None;
+    }
+    let elapsed = (bubble.total - bubble.time_left).max(0.0);
+    let pop = if elapsed < 0.10 { -3 } else if elapsed < 0.18 { -1 } else { 0 };
+    let bob = ((time * 3.8 + pet_id as f32 * 1.3).sin() * 1.0).round() as i32;
+
+    let pad_x = 5;
+    let pad_y = 3;
+    let tw = font::text_width(bubble.text, 1);
+    let w = tw + pad_x * 2;
+    let h = font::GLYPH_H + pad_y * 2;
+    let tail_h = 3;
+    let x = (anchor_x - w / 2).clamp(3, (canvas.width - w - 3).max(3));
+    let y = (bottom_y - h - tail_h + bob + pop).clamp(3, (canvas.height - h - tail_h - 3).max(3));
+    let r = Rect::new(x, y, w, h);
+
+    let bg = canvas.encode(0x00FF_F8EE);
+    let border = canvas.encode(0x0024_191C);
+    let fg = canvas.encode(0x0024_191C);
+
+    canvas.fill_rect(r, bg);
+    canvas.stroke_rect(r, border);
+    // Tiny comic pointer tail pointing straight down at the pet.
+    let tx = anchor_x.clamp(r.x + 4, (r.right() - 5).max(r.x + 4));
+    canvas.fill_rect(Rect::new(tx - 1, r.bottom() - 1, 3, 2), bg);
+    canvas.put_pixel(tx - 2, r.bottom(), border);
+    canvas.put_pixel(tx + 2, r.bottom(), border);
+    canvas.put_pixel(tx - 1, r.bottom() + 1, border);
+    canvas.put_pixel(tx + 1, r.bottom() + 1, border);
+    canvas.put_pixel(tx, r.bottom() + 1, bg);
+    canvas.put_pixel(tx, r.bottom() + 2, border);
+
+    font::draw_text(canvas, bubble.text, r.x + pad_x, r.y + pad_y, 1, fg);
+    Some(Rect::new(r.x, r.y, r.w, r.h + tail_h))
+}
+
 /// Subtle, lively per-state micro-motion offsets `(dx, dy)` in screen pixels.
 /// Keeps gaits bouncy and expressive (trot hop, gallop arc, happy pet wiggle,
-/// stalking tremor, pendulum sway while dragged) without altering physics.
-fn pet_motion_offset(pet: &Pet, scale: i32, time: f32) -> (i32, i32) {
+/// stalking tremor, pendulum sway while dragged, talking pop, eager ball bounce)
+/// without altering physics.
+fn pet_motion_offset(pet: &Pet, scale: i32, time: f32, ball_carried: bool) -> (i32, i32) {
     use crate::sim::PetState;
-    if pet.land_timer > 0.0 || pet.stretch_timer > 0.0 {
+    if pet.land_timer > 0.0 {
+        return (0, scale.max(1));
+    }
+    if pet.stretch_timer > 0.0 {
         return (0, 0);
     }
     let s = scale.max(1);
+    // Crisp happy bounce right as a pet starts saying something.
+    let talk_pop = pet
+        .speech
+        .is_some_and(|sp| (sp.total - sp.time_left) < 0.14);
+    let talk_y = if talk_pop { -s } else { 0 };
+
+    if pet.look_at_me_timer > 0.0 && !pet.is_dragged() && !pet.is_airborne() {
+        let excited = ((time * 9.5 + pet.id as f32).sin() > 0.45) as i32;
+        return (0, -excited * s + talk_y);
+    }
+    if ball_carried && !pet.is_dragged() && !pet.is_airborne() && pet.state != PetState::Sleep {
+        let bounce = ((time * 11.0 + pet.id as f32 * 0.7).sin() > 0.3) as i32;
+        return (0, -bounce * s + talk_y);
+    }
     match pet.state {
         PetState::Walk => {
             let phase = (pet.state_time * if pet.species.is_dog() { 9.0 } else { 8.0 }) as usize % 4;
             if phase == 1 || phase == 3 {
-                (0, -s)
+                (0, -s + talk_y)
             } else {
-                (0, 0)
+                (0, talk_y)
             }
         }
         PetState::Run => {
             let phase = (pet.state_time * if pet.species.is_dog() { 14.0 } else { 12.0 }) as usize % 4;
             if phase == 1 || phase == 2 {
-                (0, -2 * s)
+                (0, -2 * s + talk_y)
             } else {
-                (0, 0)
+                (0, talk_y)
             }
         }
         PetState::Petted => {
             let wiggle = ((time * 9.0 + pet.id as f32).sin() * 0.6).round() as i32;
-            (wiggle * s, 0)
+            (wiggle * s, talk_y)
         }
         PetState::Stalk => {
             let tense = if pet.state_time > 0.35 {
@@ -592,11 +680,11 @@ fn pet_motion_offset(pet: &Pet, scale: i32, time: f32) -> (i32, i32) {
             } else {
                 0
             };
-            (tense * s, 0)
+            (tense * s, talk_y)
         }
         PetState::PlayBow => {
-            let bounce = if ((time * 7.0 + pet.id as f32).sin()) > 0.35 { -s } else { 0 };
-            (0, bounce)
+            let bounce = if (time * 7.0 + pet.id as f32).sin() > 0.35 { -s } else { 0 };
+            (0, bounce + talk_y)
         }
         PetState::Dragged => {
             let sway = (-pet.vel.x * 0.015).clamp(-3.0, 3.0).round() as i32;
@@ -606,9 +694,9 @@ fn pet_motion_offset(pet: &Pet, scale: i32, time: f32) -> (i32, i32) {
         PetState::Idle if pet.species.is_dog() => {
             // Excited happy dog bounce every few seconds.
             let cycle = (time * 1.4 + pet.id as f32 * 0.9) % 4.0;
-            if cycle > 3.72 { (0, -s) } else { (0, 0) }
+            if cycle > 3.72 { (0, -s + talk_y) } else { (0, talk_y) }
         }
-        _ => (0, 0),
+        _ => (0, talk_y),
     }
 }
 
@@ -621,22 +709,67 @@ fn draw_pet_shadow(canvas: &mut Canvas, cx: i32, feet: i32, s: i32) {
     }
 }
 
-fn draw_toy(canvas: &mut Canvas, toy: &Toy, scale: u8, time: f32) -> Rect {
+fn draw_toy(
+    canvas: &mut Canvas,
+    toy: &Toy,
+    floor_y: f32,
+    scale: u8,
+    time: f32,
+    dragged: bool,
+) -> Rect {
     let s = scale.max(1) as i32;
     let sprite = sprites::toy_sprite(toy.kind);
-    // Rolling balls get a tiny wobble; resting treats stay still.
-    let wobble = if toy.kind.is_ball() && toy.vel.length_sq() > 40.0 {
+    let mut dirty = Rect::default();
+
+    // Subtle ground contact shadow beneath loose balls so throw height pops in 3D!
+    if toy.is_ball() && !toy.is_held() {
+        let height = (floor_y - toy.radius - toy.pos.y).max(0.0);
+        let half_w = ((5.0 - height * 0.012).clamp(2.0, 5.0) * s as f32).round() as i32;
+        let sx = toy.pos.x.round() as i32 - half_w;
+        let sy = floor_y.round() as i32 - s;
+        let sr = Rect::new(sx, sy, half_w * 2, s);
+        canvas.fill_rect(sr, canvas.encode(SHADOW_RGB));
+        dirty = sr;
+    }
+
+    // Golden highlight ring around a toy currently carried by the cursor.
+    if dragged {
+        let r = toy.radius + 3.0 * s as f32;
+        let box_r = r.ceil() as i32 + 1;
+        canvas.fill_circle(toy.pos.x, toy.pos.y, r, canvas.encode(0x00E8_933A));
+        let ring_rect = Rect::new(
+            toy.pos.x.round() as i32 - box_r,
+            toy.pos.y.round() as i32 - box_r,
+            box_r * 2 + 1,
+            box_r * 2 + 1,
+        );
+        dirty = if dirty.is_empty() {
+            ring_rect
+        } else {
+            dirty.union(&ring_rect)
+        };
+    }
+
+    // Rolling/flying balls wobble slightly and flip horizontally as they spin.
+    let moving = toy.kind.is_ball() && (toy.vel.length_sq() > 40.0 || dragged);
+    let wobble = if moving {
         ((time * 14.0 + toy.id as f32).sin()).round()
     } else {
         0.0
     };
-    blit_centered(
+    let flip = toy.kind.is_ball() && (toy.spin.rem_euclid(2.0) >= 1.0);
+    let toy_rect = blit_centered(
         canvas,
         sprite,
         Vec2::new(toy.pos.x, toy.pos.y + wobble),
         s,
-        false,
-    )
+        flip,
+    );
+    if dirty.is_empty() {
+        toy_rect
+    } else {
+        dirty.union(&toy_rect)
+    }
 }
 
 fn draw_critter(canvas: &mut Canvas, critter: &Critter, scale: u8, time: f32) -> Rect {
@@ -1032,10 +1165,32 @@ mod tests {
         );
         pet.state = PetState::Run;
         pet.state_time = 1.5 / 14.0;
-        assert!(pet_motion_offset(&pet, 2, 0.0).1 < 0, "gallop mid-stride should lift upward");
+        assert!(
+            pet_motion_offset(&pet, 2, 0.0, false).1 < 0,
+            "gallop mid-stride should lift upward"
+        );
 
         pet.state = PetState::Dragged;
         pet.vel = Vec2::new(180.0, 0.0);
-        assert!(pet_motion_offset(&pet, 2, 0.0).0 < 0, "dragged pet should trail behind motion");
+        assert!(
+            pet_motion_offset(&pet, 2, 0.0, false).0 < 0,
+            "dragged pet should trail behind motion"
+        );
+
+        // Fresh speech bubble adds a crisp talking bounce pop.
+        pet.state = PetState::Idle;
+        pet.say("Woof!", 2.0);
+        assert!(pet_motion_offset(&pet, 2, 0.0, false).1 < 0);
+    }
+
+    #[test]
+    fn speech_bubble_renders_above_pet_in_alpha_mode() {
+        let (mut world, _) = world_with_pet(0, Vec2::new(160.0, 220.0), 1);
+        world.pets[0].say("Meow!", 2.0);
+        let mut renderer = Renderer::with_mode(W, H, PixelMode::Alpha);
+        renderer.render_world(&mut world, 0.0);
+        let cream = PixelMode::Alpha.opaque(0x00FF_F8EE);
+        let count = renderer.frame().iter().filter(|&&p| p == cream).count();
+        assert!(count > 40, "expected cream speech bubble pixels, got {count}");
     }
 }

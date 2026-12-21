@@ -25,10 +25,11 @@ use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 use crate::config::{Config, HotkeyBinding, MAX_PETS_PER_SPECIES, MAX_SCALE, MIN_SCALE};
 use crate::tray::{
     hotkey_bindings, menu_id_for_cats, menu_id_for_dogs, menu_id_for_scale, parse_menu_id,
-    TrayAction, TrayEvent, MENU_ID_CALL_PETS, MENU_ID_CYCLE_SPEED, MENU_ID_DROP_TREATS,
-    MENU_ID_FOCUS_MODE, MENU_ID_LASER, MENU_ID_OPEN_ABOUT, MENU_ID_OPEN_DEV_SITE,
-    MENU_ID_OPEN_ISSUES, MENU_ID_OPEN_REPO, MENU_ID_PARTY_MODE, MENU_ID_QUIT, MENU_ID_RESET_CONFIG,
-    MENU_ID_TOGGLE_AUTO_PAUSE, MENU_ID_TOGGLE_MENU, MENU_ID_TOGGLE_NAMES, MENU_ID_TOGGLE_PAUSE,
+    TrayAction, TrayEvent, MENU_ID_CALL_PETS, MENU_ID_CLEAR_TOYS, MENU_ID_CYCLE_SPEED,
+    MENU_ID_DROP_TREATS, MENU_ID_FOCUS_MODE, MENU_ID_LASER, MENU_ID_LOOK_AT_ME,
+    MENU_ID_OPEN_ABOUT, MENU_ID_OPEN_DEV_SITE, MENU_ID_OPEN_ISSUES, MENU_ID_OPEN_REPO,
+    MENU_ID_PARTY_MODE, MENU_ID_QUIT, MENU_ID_RESET_CONFIG, MENU_ID_TOGGLE_AUTO_PAUSE,
+    MENU_ID_TOGGLE_MENU, MENU_ID_TOGGLE_NAMES, MENU_ID_TOGGLE_PAUSE, MENU_ID_TOGGLE_SPEECH,
     MENU_ID_TOGGLE_TOOLTIPS, MENU_ID_TOGGLE_VISIBLE, MENU_ID_TOSS_BALL, MENU_ID_TOSS_TENNIS,
     MENU_ID_TOSS_YARN,
 };
@@ -46,6 +47,7 @@ pub struct Tray {
     laser_item: CheckMenuItem,
     ball_item: MenuItem,
     speed_item: MenuItem,
+    speech_item: CheckMenuItem,
     tooltips_item: CheckMenuItem,
     names_item: CheckMenuItem,
     autopause_item: CheckMenuItem,
@@ -87,6 +89,7 @@ impl Tray {
             true,
             None,
         );
+        let look_item = MenuItem::with_id(MENU_ID_LOOK_AT_ME, "Look at Me!", true, None);
         let party_item = MenuItem::with_id(MENU_ID_PARTY_MODE, "Party Mode (ball shower)", true, None);
         let pause_item = CheckMenuItem::with_id(
             MENU_ID_TOGGLE_PAUSE,
@@ -147,6 +150,7 @@ impl Tray {
             None,
         );
         let treat_item = MenuItem::with_id(MENU_ID_DROP_TREATS, "Drop Treats", true, None);
+        let clear_toys_item = MenuItem::with_id(MENU_ID_CLEAR_TOYS, "Clear All Toys", true, None);
         let toys_menu = Submenu::with_id("toys", "Toys", true);
         let _ = toys_menu.append_items(&[
             &laser_item,
@@ -155,6 +159,8 @@ impl Tray {
             &tennis_item,
             &ball_item,
             &treat_item,
+            &PredefinedMenuItem::separator(),
+            &clear_toys_item,
         ]);
 
         let scale_menu = Submenu::with_id("scale", "Pet Size", true);
@@ -175,6 +181,13 @@ impl Tray {
             MENU_ID_CYCLE_SPEED,
             speed_label(config.speed_percent),
             true,
+            None,
+        );
+        let speech_item = CheckMenuItem::with_id(
+            MENU_ID_TOGGLE_SPEECH,
+            "Show Speech Bubbles",
+            true,
+            config.show_speech_bubbles,
             None,
         );
         let tooltips_item = CheckMenuItem::with_id(
@@ -202,6 +215,7 @@ impl Tray {
         let prefs_menu = Submenu::with_id("prefs", "Options", true);
         let _ = prefs_menu.append_items(&[
             &speed_item,
+            &speech_item,
             &tooltips_item,
             &names_item,
             &autopause_item,
@@ -233,6 +247,7 @@ impl Tray {
             &toggle_item,
             &quick_menu_item,
             &call_item,
+            &look_item,
             &party_item,
             &pause_item,
             &focus_item,
@@ -324,6 +339,7 @@ impl Tray {
             laser_item,
             ball_item,
             speed_item,
+            speech_item,
             tooltips_item,
             names_item,
             autopause_item,
@@ -352,6 +368,7 @@ impl Tray {
         self.pause_item.set_checked(paused);
         self.focus_item.set_checked(config.focus_mode);
         self.laser_item.set_checked(laser_on);
+        self.speech_item.set_checked(config.show_speech_bubbles);
         self.tooltips_item.set_checked(config.show_mood_tooltips);
         self.names_item.set_checked(config.show_pet_names);
         self.autopause_item.set_checked(config.auto_pause_fullscreen);

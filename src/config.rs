@@ -162,6 +162,8 @@ pub struct Config {
     pub show_mood_tooltips: bool,
     /// Show cute pet names alongside breeds in hover pills.
     pub show_pet_names: bool,
+    /// Show playful pixel-art speech bubbles above pets when they react or chat.
+    pub show_speech_bubbles: bool,
     /// Simulation speed percentage (50..=200; default 100 = 1.0x).
     pub speed_percent: u16,
     pub hotkeys: HotkeyConfig,
@@ -178,6 +180,7 @@ impl Default for Config {
             auto_pause_fullscreen: true,
             show_mood_tooltips: true,
             show_pet_names: true,
+            show_speech_bubbles: true,
             speed_percent: 100,
             hotkeys: HotkeyConfig::default(),
         }
@@ -361,6 +364,7 @@ mod tests {
             auto_pause_fullscreen: false,
             show_mood_tooltips: false,
             show_pet_names: false,
+            show_speech_bubbles: false,
             speed_percent: 150,
             hotkeys: HotkeyConfig {
                 toggle_visible: "Ctrl+Shift+P".into(),
@@ -397,6 +401,7 @@ mod tests {
             auto_pause_fullscreen: true,
             show_mood_tooltips: true,
             show_pet_names: true,
+            show_speech_bubbles: true,
             speed_percent: 999,
             hotkeys: HotkeyConfig {
                 toggle_visible: "P".into(), // no modifier -> invalid

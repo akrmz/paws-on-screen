@@ -4,6 +4,15 @@ All notable changes to PawsOnScreen are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-21
+
+### Added
+- **Interactive ball & toy control:** left-click & drag any yarn ball, tennis ball, or treat (even snatch a ball right out of a dog's mouth!) to carry it around with an amber highlight ring, release to **fling** with cursor velocity, **right-click any toy** to pop/remove it, or use **`Clear Toys`**.
+- **Comic speech bubbles & 60+ quips:** pets react in high-contrast cream-and-espresso pixel-art speech bubbles (`"Meow!"`, `"Mrrp?"`, `"Unhand me!"`, `"Cronch!"`, `"Woof!"`, `"Throw it!!"`, `"Tail wag!"`, `"PARTY!!"`, etc.) across 12 contexts, with cooldowns to avoid spam and a **`Chat ON/OFF`** toggle (`show_speech_bubbles` in `config.toml`).
+- **`Look at Me!` command** (Quick Menu + tray): awake pets turn to face you, play-bow or sit attentively, flash a heart/exclaim, sparkle, and greet you directly (`"Looking!"` mood tag).
+- **Ball physics & visual polish:** height-scaled ground contact shadows under loose balls, horizontal flip spin animation while rolling/flying, and playful **bonk reactions** (`"Boop!"`, `"Oof!"`, startle hop) when a fast ball hits a pet.
+- **Livelier reactions & motion:** eager bouncing while watching a user-carried ball, talking bounce pop as speech appears, landing squash offset, and fast cursor swipes gently stirring napping pets awake with `"*yawn*"`.
+
 ## [0.3.1] - 2026-12-21
 
 ### Added

@@ -260,6 +260,85 @@ pub struct EmoteBubble {
     pub total: f32,
 }
 
+/// Short comic-style speech bubble shown above a pet when it chats or reacts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SpeechBubble {
+    pub text: &'static str,
+    pub time_left: f32,
+    pub total: f32,
+}
+
+/// Situations that pick an appropriate cute quip for a pet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpeechContext {
+    LookAtMe,
+    Petted,
+    PickedUp,
+    Landed,
+    BallHeld,
+    BallGone,
+    BallPlay,
+    TreatYum,
+    WakeUp,
+    Party,
+    IdleChat,
+    Bonked,
+}
+
+const CAT_LOOK_QUIPS: [&str; 6] = ["Meow!", "Mrrp?", "Hi hooman!", "Pspsps?", "Need pets!", "I see u!"];
+const DOG_LOOK_QUIPS: [&str; 6] = ["Woof!", "Arf! Hi!", "Good boy?", "Play pls?", "Lov u!", "Lookin!"];
+const CAT_PET_QUIPS: [&str; 5] = ["Purrr!", "Mrrp! <3", "More pls!", "Yiss!", "Hehe!"];
+const DOG_PET_QUIPS: [&str; 5] = ["Tail wag!", "Best day!", "More pets!", "Arf! <3", "Happy!"];
+const CAT_PICK_QUIPS: [&str; 4] = ["Unhand me!", "Whoa!", "Hey! Down!", "I fly!"];
+const DOG_PICK_QUIPS: [&str; 4] = ["Weee!", "Air dog!", "Higher!", "Whoa!"];
+const CAT_LAND_QUIPS: [&str; 3] = ["Nailed it!", "Ta-da!", "Graceful."];
+const DOG_LAND_QUIPS: [&str; 3] = ["Boing!", "Oof!", "Safe!"];
+const CAT_BALL_HELD_QUIPS: [&str; 4] = ["Ooh yarn!", "Throw it!", "Gimme!", "Mine?"];
+const DOG_BALL_HELD_QUIPS: [&str; 4] = ["BALL!!", "Throw it!!", "Pls throw!", "Gimme!"];
+const CAT_BALL_GONE_QUIPS: [&str; 3] = ["Where go?", "Hey!", "Rude!"];
+const DOG_BALL_GONE_QUIPS: [&str; 3] = ["My ball!", "Where go?", "Aw man!"];
+const CAT_BALL_PLAY_QUIPS: [&str; 3] = ["Bap!", "Gotcha!", "Zoom!"];
+const DOG_BALL_PLAY_QUIPS: [&str; 3] = ["Fetch!", "Got it!", "Bork!"];
+const CAT_TREAT_QUIPS: [&str; 3] = ["Fishy!!", "Cronch!", "Yum!"];
+const DOG_TREAT_QUIPS: [&str; 3] = ["Bone!!", "Num num!", "Yum!"];
+const CAT_WAKE_QUIPS: [&str; 3] = ["*yawn*", "Mornin.", "Stretch!"];
+const DOG_WAKE_QUIPS: [&str; 3] = ["*yawn*", "Ready!", "Hi again!"];
+const CAT_PARTY_QUIPS: [&str; 3] = ["Chaos!", "ZOOMIES!", "Meow!!"];
+const DOG_PARTY_QUIPS: [&str; 3] = ["PARTY!!", "WOOHOO!", "Ball rain!"];
+const CAT_IDLE_QUIPS: [&str; 5] = ["Feed me.", "Nap time?", "*blink*", "Prrr...", "Got yarn?"];
+const DOG_IDLE_QUIPS: [&str; 5] = ["Treats?", "Ball?", "Walkies?", "Bork?", "Hi fren!"];
+const BONK_QUIPS: [&str; 3] = ["Boop!", "Oof!", "Hey!"];
+
+/// Pick a witty, species-appropriate quip with zero allocation.
+pub fn random_quip(species: Species, ctx: SpeechContext, rng: &mut Rng) -> &'static str {
+    let pool: &[&'static str] = match (species, ctx) {
+        (Species::Cat, SpeechContext::LookAtMe) => &CAT_LOOK_QUIPS,
+        (Species::Dog, SpeechContext::LookAtMe) => &DOG_LOOK_QUIPS,
+        (Species::Cat, SpeechContext::Petted) => &CAT_PET_QUIPS,
+        (Species::Dog, SpeechContext::Petted) => &DOG_PET_QUIPS,
+        (Species::Cat, SpeechContext::PickedUp) => &CAT_PICK_QUIPS,
+        (Species::Dog, SpeechContext::PickedUp) => &DOG_PICK_QUIPS,
+        (Species::Cat, SpeechContext::Landed) => &CAT_LAND_QUIPS,
+        (Species::Dog, SpeechContext::Landed) => &DOG_LAND_QUIPS,
+        (Species::Cat, SpeechContext::BallHeld) => &CAT_BALL_HELD_QUIPS,
+        (Species::Dog, SpeechContext::BallHeld) => &DOG_BALL_HELD_QUIPS,
+        (Species::Cat, SpeechContext::BallGone) => &CAT_BALL_GONE_QUIPS,
+        (Species::Dog, SpeechContext::BallGone) => &DOG_BALL_GONE_QUIPS,
+        (Species::Cat, SpeechContext::BallPlay) => &CAT_BALL_PLAY_QUIPS,
+        (Species::Dog, SpeechContext::BallPlay) => &DOG_BALL_PLAY_QUIPS,
+        (Species::Cat, SpeechContext::TreatYum) => &CAT_TREAT_QUIPS,
+        (Species::Dog, SpeechContext::TreatYum) => &DOG_TREAT_QUIPS,
+        (Species::Cat, SpeechContext::WakeUp) => &CAT_WAKE_QUIPS,
+        (Species::Dog, SpeechContext::WakeUp) => &DOG_WAKE_QUIPS,
+        (Species::Cat, SpeechContext::Party) => &CAT_PARTY_QUIPS,
+        (Species::Dog, SpeechContext::Party) => &DOG_PARTY_QUIPS,
+        (Species::Cat, SpeechContext::IdleChat) => &CAT_IDLE_QUIPS,
+        (Species::Dog, SpeechContext::IdleChat) => &DOG_IDLE_QUIPS,
+        (_, SpeechContext::Bonked) => &BONK_QUIPS,
+    };
+    pool[rng.index(pool.len())]
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Personality {
     pub curiosity: f32,
@@ -347,6 +426,12 @@ pub struct Pet {
     pub jump: Option<JumpArc>,
     pub personality: Personality,
     pub emote: Option<EmoteBubble>,
+    /// Floating comic speech bubble text above the pet's head.
+    pub speech: Option<SpeechBubble>,
+    /// Cooldown preventing back-to-back speech spam.
+    pub chat_cooldown: f32,
+    /// Counts down while eagerly looking straight at the user ("Look at Me!").
+    pub look_at_me_timer: f32,
     /// World time at which the pet should make its next decision.
     pub next_think: f32,
     /// Gentle petting accumulation while the cursor strokes this pet.
@@ -399,6 +484,9 @@ impl Pet {
             jump: None,
             personality,
             emote: None,
+            speech: None,
+            chat_cooldown: 0.0,
+            look_at_me_timer: 0.0,
             next_think: 0.0,
             pet_progress: 0.0,
             emit_timer: 0.0,
@@ -501,6 +589,19 @@ impl Pet {
 
     pub fn clear_emote(&mut self) {
         self.emote = None;
+    }
+
+    pub fn say(&mut self, text: &'static str, duration: f32) {
+        let d = duration.max(0.4);
+        self.speech = Some(SpeechBubble {
+            text,
+            time_left: d,
+            total: d,
+        });
+    }
+
+    pub fn clear_speech(&mut self) {
+        self.speech = None;
     }
 
     /// Sprite edge length in base pixels for this pet's species.

@@ -285,6 +285,32 @@ impl App {
                     run.next_frame = Instant::now();
                 }
             }
+            TrayAction::ToggleSpeech => {
+                self.config.show_speech_bubbles = !self.config.show_speech_bubbles;
+                self.save_config();
+                if let Some(run) = self.running.as_mut() {
+                    run.world.show_speech_bubbles = self.config.show_speech_bubbles;
+                    if !self.config.show_speech_bubbles {
+                        for pet in &mut run.world.pets {
+                            pet.clear_speech();
+                        }
+                    }
+                    run.next_frame = Instant::now();
+                }
+            }
+            TrayAction::LookAtMe => {
+                if let Some(run) = self.running.as_mut() {
+                    let at = toss_point(run);
+                    run.world.look_at_me(at);
+                    run.next_frame = Instant::now();
+                }
+            }
+            TrayAction::ClearToys => {
+                if let Some(run) = self.running.as_mut() {
+                    run.world.clear_toys();
+                    run.next_frame = Instant::now();
+                }
+            }
             TrayAction::ToggleAutoPause => {
                 self.config.auto_pause_fullscreen = !self.config.auto_pause_fullscreen;
                 self.save_config();
@@ -333,6 +359,7 @@ impl App {
                     run.user_paused = false;
                     run.world.set_focus_mode(self.config.focus_mode);
                     run.world.set_scale(self.config.scale);
+                    run.world.show_speech_bubbles = self.config.show_speech_bubbles;
                     run.world.sync_population(self.config.cats, self.config.dogs);
                     run.update_visibility(self.config.visible);
                     run.next_frame = Instant::now();
@@ -527,6 +554,8 @@ impl App {
             let m = run.overlay.metrics();
             run.quick_menu.open_at(cursor_pos, m.width, m.height, m.floor_y);
             feed_left_down = false;
+        } else if right_press && run.world.remove_toy_at(cursor_pos) {
+            feed_left_down = false;
         } else if left_press && !run.world.laser_on {
             if let Some((prev_t, prev_pos)) = run.last_left_click {
                 if now.duration_since(prev_t) <= DOUBLE_CLICK_WINDOW
@@ -702,6 +731,7 @@ impl App {
             evening,
             seed,
         );
+        world.show_speech_bubbles = self.config.show_speech_bubbles;
         world.sync_population(self.config.cats, self.config.dogs);
 
         let renderer = Renderer::new(metrics.width.max(1) as u32, metrics.height.max(1) as u32);

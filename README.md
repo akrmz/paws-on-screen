@@ -13,8 +13,8 @@
   <a href="https://github.com/akrmz/paws-on-screen/releases/latest"><img src="https://img.shields.io/github/v/release/akrmz/paws-on-screen?label=release&logo=github" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blueviolet" alt="Platforms: Windows, macOS, Linux">
   <img src="https://img.shields.io/badge/rust-1.92%2B-orange?logo=rust&logoColor=white" alt="Rust 1.92+">
-  <img src="https://img.shields.io/badge/tests-91%20passing-brightgreen" alt="91 tests passing">
-  <img src="https://img.shields.io/badge/binary-~977%20KB-informational" alt="Binary size: about 977 KB">
+  <img src="https://img.shields.io/badge/tests-94%20passing-brightgreen" alt="94 tests passing">
+  <img src="https://img.shields.io/badge/binary-~990%20KB-informational" alt="Binary size: about 990 KB">
   <a href="#license"><img src="https://img.shields.io/github/license/akrmz/paws-on-screen?color=green" alt="License: MIT"></a>
   <a href="https://github.com/akrmz/paws-on-screen/releases"><img src="https://img.shields.io/github/downloads/akrmz/paws-on-screen/total?label=downloads&logo=github" alt="Total downloads"></a>
 </p>
@@ -38,7 +38,9 @@
   - macOS tags every `CGImage` with **`kCGColorSpaceSRGB`** so colors match across Display P3 Retina panels and external sRGB monitors.
   - Linux X11 packs pixels using the visual's exact `(red_mask, green_mask, blue_mask)` so RGB/BGR/depth differences never swap or distort colors.
   - Every breed defines a complete harmonious 3D shading ramp (`o`, `k`, `s`, `b`, `d`, `t`, `f`, `a`, `i`) — including fixed Husky, Golden, and Shiba ramps — verified by unit tests against transparent-key collisions.
-- **Ultra-light on CPU & RAM.** One stripped native executable (~977 KB on Windows with embedded multi-resolution icon), zero webviews, zero external assets, zero per-frame allocations on hot paths, precomputed contact shadow lookup, adaptive **30 / 10 / 0 FPS** pacing, and dirty-rect blitting.
+- **Ultra-light on CPU & RAM.** One stripped native executable (~990 KB on Windows with embedded multi-resolution icon), zero webviews, zero external assets, zero per-frame allocations on hot paths, precomputed contact shadow lookup, adaptive **30 / 10 / 0 FPS** pacing, and dirty-rect blitting.
+- **Interactive balls & toys.** Left-click & drag any yarn/tennis ball (even snatch it right out of a pet's mouth!) to carry it around while pets watch and bounce excitedly; release to **fling** it with cursor velocity; **right-click any toy** to pop/remove it; or click **`Clear Toys`**.
+- **Comic speech bubbles & `"Look at Me!"` reactions.** Pets chat with 60+ species-aware quips (`"Meow!"`, `"Mrrp?"`, `"Woof!"`, `"BALL!!"`, `"Cronch!"`, `"Unhand me!"`) in high-contrast cream-and-espresso bubbles legible on both light and dark wallpapers, turn to face you on demand, react to flying ball bonks, and stir awake if swiped fast. Toggleable via **`Chat ON/OFF`** (`show_speech_bubbles`).
 - **Click-through & focus-safe.** Empty pixels pass clicks straight to the desktop. Never steals focus from your editor, terminal, or game.
 - **Floating pixel-art Quick Menu & hover name/mood tags.** Right-click any pet (or press `Ctrl+Alt+M`) on Windows, Linux, or macOS — zero extra UI frameworks.
 - **Party Mode, Pause & Speed presets.** Launch a ball shower (`Party!`), freeze motion at **0% CPU**, or tune speed between `0.5x` Calm, `1.0x` Normal, `1.5x` Lively, and `2.0x` Wild.
@@ -164,7 +166,7 @@ packaging/             Inno Setup Windows installer & Linux .desktop entry
 ## Verification
 
 ```sh
-cargo test                                                        # 91 unit tests
+cargo test                                                        # 94 unit tests
 cargo clippy --all-targets -- -D warnings                         # Windows
 cargo clippy --target x86_64-unknown-linux-gnu --all-targets      # Linux
 cargo clippy --target aarch64-apple-darwin --all-targets          # macOS

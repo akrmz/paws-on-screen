@@ -22,7 +22,7 @@ const DANGER_BG_RGB: u32 = 0x4A222D;
 const SHADOW_RGB: u32 = 0x121018;
 
 const PANEL_W: i32 = 216;
-const PANEL_H: i32 = 299;
+const PANEL_H: i32 = 324;
 const PAD: i32 = 10;
 
 /// Active tab inside the floating pixel-art Quick Menu.
@@ -354,20 +354,37 @@ impl QuickMenu {
                     danger: false,
                 });
 
-                // --- Row 6: Toggles ---
+                // --- Row 6: Look at Me & Clear Toys ---
                 y += 25;
                 defs.push(ButtonDef {
                     rect: Rect::new(r.x + PAD, y, bw, 20),
-                    action: MenuClick::Action(TrayAction::ToggleTooltips),
-                    label: if config.show_mood_tooltips { "Tags ON" } else { "Tags OFF" },
-                    active: config.show_mood_tooltips,
+                    action: MenuClick::Action(TrayAction::LookAtMe),
+                    label: "Look at Me!",
+                    active: false,
                     danger: false,
                 });
                 defs.push(ButtonDef {
                     rect: Rect::new(r.x + PAD + bw + 6, y, bw, 20),
-                    action: MenuClick::Action(TrayAction::ToggleAutoPause),
-                    label: if config.auto_pause_fullscreen { "FS Pause" } else { "FS Keep" },
-                    active: config.auto_pause_fullscreen,
+                    action: MenuClick::Action(TrayAction::ClearToys),
+                    label: "Clear Toys",
+                    active: false,
+                    danger: false,
+                });
+
+                // --- Row 7: Toggles ---
+                y += 25;
+                defs.push(ButtonDef {
+                    rect: Rect::new(r.x + PAD, y, bw, 20),
+                    action: MenuClick::Action(TrayAction::ToggleSpeech),
+                    label: if config.show_speech_bubbles { "Chat ON" } else { "Chat OFF" },
+                    active: config.show_speech_bubbles,
+                    danger: false,
+                });
+                defs.push(ButtonDef {
+                    rect: Rect::new(r.x + PAD + bw + 6, y, bw, 20),
+                    action: MenuClick::Action(TrayAction::ToggleTooltips),
+                    label: if config.show_mood_tooltips { "Tags ON" } else { "Tags OFF" },
+                    active: config.show_mood_tooltips,
                     danger: false,
                 });
 
@@ -457,7 +474,7 @@ impl QuickMenu {
                 );
 
                 defs.push(ButtonDef {
-                    rect: Rect::new(r.x + PAD, r.y + 269, full_w, 20),
+                    rect: Rect::new(r.x + PAD, r.y + 294, full_w, 20),
                     action: MenuClick::SwitchTab(MenuTab::Pets),
                     label: "Back to Pets",
                     active: false,

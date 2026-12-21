@@ -5,8 +5,8 @@
 use crate::math::{Rng, Vec2};
 use crate::sim::critter::{Critter, CritterKind, MAX_CRITTERS};
 use crate::sim::pet::{
-    Emote, JumpArc, Personality, Pet, PetState, Species, Surface, GRAVITY, LAND_SQUASH_TIME,
-    STRETCH_TIME,
+    random_quip, Emote, JumpArc, Personality, Pet, PetState, SpeechContext, Species, Surface,
+    GRAVITY, LAND_SQUASH_TIME, STRETCH_TIME,
 };
 use crate::sim::toy::{Toy, ToyKind};
 
@@ -108,6 +108,10 @@ pub struct World {
     pub laser_on: bool,
     pub cursor: CursorState,
     pub dragging: Option<u32>,
+    /// Toy currently grabbed & carried by the user's cursor.
+    pub dragging_toy: Option<u32>,
+    /// Whether pets display short comic speech bubbles when reacting or chatting.
+    pub show_speech_bubbles: bool,
     events: Vec<SimEvent>,
     next_pet_id: u32,
     next_toy_id: u32,
@@ -148,6 +152,8 @@ impl World {
             laser_on: false,
             cursor: CursorState::default(),
             dragging: None,
+            dragging_toy: None,
+            show_speech_bubbles: true,
             events: Vec::new(),
             next_pet_id: 1,
             next_toy_id: 1,
@@ -177,6 +183,131 @@ impl World {
         out.append(&mut self.events);
     }
 
+    /// Helper to emit a species-appropriate speech bubble when enabled.
+    fn say_pet(&mut self, pet: &mut Pet, ctx: SpeechContext, duration: f32, force: bool) {
+        if !self.show_speech_bubbles {
+            return;
+        }
+        if !force && pet.chat_cooldown > 0.0 {
+            return;
+        }
+        let text = random_quip(pet.species, ctx, &mut self.rng);
+        pet.say(text, duration);
+        pet.chat_cooldown = if force { 1.4 } else { self.rng.range(3.5, 6.0) };
+    }
+
+    /// "Look at Me!" command: every awake pet turns right toward `at`, pops up
+    /// excitedly with a cute emote, and says something directly to the user!
+    pub fn look_at_me(&mut self, at: Vec2) {
+        let s = self.scale_f();
+        let n = self.pets.len();
+        for i in 0..n {
+            let mut pet = self.pets[i].clone();
+            if pet.is_dragged() || pet.peek_timer > 0.0 {
+                continue;
+            }
+            if pet.state == PetState::Sleep && !self.focus_mode {
+                pet.stretch_timer = STRETCH_TIME * 0.65;
+            }
+            pet.set_facing_from_dx(at.x - pet.pos.x);
+            pet.head_turn = if at.x >= pet.pos.x { 1 } else { -1 };
+            pet.look_at_me_timer = self.rng.range(2.4, 3.4);
+            pet.target = None;
+            pet.target_toy = None;
+            pet.target_critter = None;
+            pet.target_pet = None;
+            if !self.focus_mode && !pet.is_airborne() && pet.jump.is_none() {
+                if pet.species.is_dog() && self.rng.chance(0.55) {
+                    pet.go(PetState::PlayBow, 1.1);
+                } else {
+                    pet.go(PetState::Sit, 2.2);
+                }
+            }
+            pet.show_emote(
+                if self.rng.chance(0.5) {
+                    Emote::Heart
+                } else {
+                    Emote::Exclaim
+                },
+                1.4,
+            );
+            self.say_pet(&mut pet, SpeechContext::LookAtMe, 2.4, true);
+            pet.next_think = self.time + self.rng.range(2.2, 3.2);
+            let center = pet.body_center(self.pet_scale);
+            self.emit(SimEventKind::Sparkle, center + Vec2::new(0.0, -8.0 * s));
+            self.pets[i] = pet;
+        }
+    }
+
+    /// Pop and remove a single toy under `pos` (right-click interaction).
+    pub fn remove_toy_at(&mut self, pos: Vec2) -> bool {
+        let Some(idx) = self.toy_at(pos) else {
+            return false;
+        };
+        let toy = self.toys.remove(idx);
+        if self.dragging_toy == Some(toy.id) {
+            self.dragging_toy = None;
+        }
+        self.emit(SimEventKind::Poof, toy.pos);
+        self.emit(SimEventKind::Sparkle, toy.pos);
+
+        // Nearby pets who were eyeing or carrying that toy react adorably!
+        let n = self.pets.len();
+        let mut reacted = 0;
+        for i in 0..n {
+            let mut pet = self.pets[i].clone();
+            let involved = pet.target_toy == Some(toy.id)
+                || pet.carried_toy == Some(toy.id)
+                || pet.body_center(self.pet_scale).distance(toy.pos) < 160.0;
+            if pet.target_toy == Some(toy.id) {
+                pet.target_toy = None;
+                pet.target = None;
+            }
+            if pet.carried_toy == Some(toy.id) {
+                pet.carried_toy = None;
+            }
+            if involved && reacted < 2 && !pet.is_dragged() && pet.state != PetState::Sleep {
+                pet.set_facing_from_dx(toy.pos.x - pet.pos.x);
+                pet.show_emote(Emote::Question, 1.3);
+                self.say_pet(&mut pet, SpeechContext::BallGone, 1.9, true);
+                pet.next_think = self.time + 0.9;
+                reacted += 1;
+            }
+            self.pets[i] = pet;
+        }
+        true
+    }
+
+    /// Remove every toy currently on screen with a burst of sparkles & poofs.
+    pub fn clear_toys(&mut self) -> usize {
+        self.dragging_toy = None;
+        let removed = std::mem::take(&mut self.toys);
+        let count = removed.len();
+        for t in &removed {
+            self.emit(SimEventKind::Poof, t.pos);
+        }
+        if count == 0 {
+            return 0;
+        }
+        let n = self.pets.len();
+        let mut spoke = false;
+        for i in 0..n {
+            let mut pet = self.pets[i].clone();
+            let had_toy = pet.target_toy.take().is_some() || pet.carried_toy.take().is_some();
+            if had_toy && !pet.is_dragged() && pet.state != PetState::Sleep {
+                pet.target = None;
+                pet.go(PetState::Idle, 0.4);
+                pet.show_emote(Emote::Question, 1.2);
+                if !spoke {
+                    self.say_pet(&mut pet, SpeechContext::BallGone, 1.9, true);
+                    spoke = true;
+                }
+            }
+            self.pets[i] = pet;
+        }
+        count
+    }
+
     /// Summon awake pets to trot/gallop playfully toward `target`.
     pub fn call_pets_to(&mut self, target: Vec2) {
         if self.focus_mode {
@@ -184,7 +315,9 @@ impl World {
         }
         let s = self.scale_f();
         let spread = 24.0 * s;
-        for (idx, pet) in self.pets.iter_mut().enumerate() {
+        let n = self.pets.len();
+        for idx in 0..n {
+            let mut pet = self.pets[idx].clone();
             if pet.is_dragged() || pet.is_airborne() || pet.peek_timer > 0.0 {
                 continue;
             }
@@ -202,22 +335,26 @@ impl World {
             pet.set_facing_from_dx(dest_x - pet.pos.x);
             pet.go(PetState::Run, 4.0);
             pet.show_emote(Emote::Exclaim, 0.9);
+            if idx < 2 || self.rng.chance(0.4) {
+                self.say_pet(&mut pet, SpeechContext::LookAtMe, 1.9, idx == 0);
+            }
             pet.next_think = self.time + 2.5;
+            self.pets[idx] = pet;
         }
     }
 
-    /// Handle a double-click near a pet: joyful little hop, heart emote and sparkles.
+    /// Handle a double-click near a pet: joyful little hop, heart emote, speech and sparkles.
     pub fn double_click_pet(&mut self, pos: Vec2) -> bool {
         let Some(idx) = self.pet_at(pos) else {
             return false;
         };
         let hop = 28.0 * self.scale_f();
-        let pet_id = self.pets[idx].id;
-        let center = self.pets[idx].body_center(self.pet_scale);
-        let pet = &mut self.pets[idx];
+        let mut pet = self.pets[idx].clone();
         if pet.is_dragged() {
             return false;
         }
+        let pet_id = pet.id;
+        let center = pet.body_center(self.pet_scale);
         let start = pet.pos;
         if matches!(pet.surface, Surface::Floor | Surface::Perch(_)) {
             pet.jump = Some(JumpArc::new(start, start, start.y - hop, 0.36, pet.surface));
@@ -226,7 +363,9 @@ impl World {
             pet.go(PetState::PlayBow, 0.5);
         }
         pet.show_emote(Emote::Heart, 1.4);
+        self.say_pet(&mut pet, SpeechContext::Petted, 2.0, true);
         pet.next_think = self.time + 1.2;
+        self.pets[idx] = pet;
         self.dragging = self.dragging.filter(|&id| id != pet_id);
         self.emit(SimEventKind::Hearts { count: 3 }, center);
         self.emit(SimEventKind::Sparkle, center);
@@ -249,8 +388,10 @@ impl World {
                 self.toss_tennis(Vec2::new(x, y));
             }
         }
+        let n = self.pets.len();
         let mut sparkles = Vec::new();
-        for pet in &mut self.pets {
+        for i in 0..n {
+            let mut pet = self.pets[i].clone();
             if pet.is_dragged() || pet.is_airborne() || pet.peek_timer > 0.0 {
                 continue;
             }
@@ -262,7 +403,11 @@ impl World {
             pet.set_facing_from_dx(tx - pet.pos.x);
             pet.go(PetState::Run, self.rng.range(2.8, 4.5));
             pet.show_emote(Emote::Bolt, 1.2);
+            if i < 3 || self.rng.chance(0.5) {
+                self.say_pet(&mut pet, SpeechContext::Party, 2.2, true);
+            }
             sparkles.push(pet.body_center(self.pet_scale));
+            self.pets[i] = pet;
         }
         for pos in sparkles {
             self.emit(SimEventKind::Sparkle, pos);
@@ -271,6 +416,9 @@ impl World {
 
     /// Concise human-readable mood label for hover tooltips.
     pub fn pet_mood_label(pet: &Pet) -> &'static str {
+        if pet.look_at_me_timer > 0.0 {
+            return "Looking!";
+        }
         match pet.state {
             PetState::Sleep => "Napping",
             PetState::Petted => "Happy",
@@ -637,13 +785,18 @@ impl World {
         }
     }
 
-    /// Release any active drag immediately (used before hiding or pausing).
+    /// Release any active pet or toy drag immediately (used before hiding or pausing).
     pub fn cancel_drag(&mut self) {
         if let Some(id) = self.dragging.take() {
             if let Some(idx) = self.pets.iter().position(|p| p.id == id) {
                 let mut pet = self.pets[idx].clone();
                 self.release_dragged_pet(&mut pet);
                 self.pets[idx] = pet;
+            }
+        }
+        if let Some(tid) = self.dragging_toy.take() {
+            if let Some(toy) = self.toys.iter_mut().find(|t| t.id == tid) {
+                toy.was_airborne = true;
             }
         }
     }
@@ -665,16 +818,18 @@ impl World {
         best.map(|(i, _)| i)
     }
 
+    /// Hit-test any alive toy (including a ball currently carried in a pet's mouth,
+    /// so the user can playfully snatch it back!).
     pub fn toy_at(&self, pos: Vec2) -> Option<usize> {
         self.toys
             .iter()
-            .position(|t| t.alive && !t.is_held() && t.hit_rect(self.pet_scale).contains(pos))
+            .position(|t| t.alive && t.hit_rect(self.pet_scale).inflate(3, 3).contains(pos))
     }
 
     /// Whether the overlay must capture the pointer at `pos`. When false the
     /// window stays 100% click-through.
     pub fn wants_pointer_capture(&self, pos: Vec2) -> bool {
-        if self.dragging.is_some() {
+        if self.dragging.is_some() || self.dragging_toy.is_some() {
             return true;
         }
         if self.laser_on {
@@ -686,15 +841,18 @@ impl World {
 
     /// True when nothing needs a 30 FPS cadence (all pets napping, nothing moving).
     pub fn is_quiet(&self) -> bool {
-        if self.laser_on || !self.critters.is_empty() {
+        if self.laser_on || !self.critters.is_empty() || self.dragging_toy.is_some() {
             return false;
         }
         if self.toys.iter().any(|t| t.alive && (t.vel.length() > 2.0 || t.held_by.is_some())) {
             return false;
         }
-        self.pets
-            .iter()
-            .all(|p| p.state == PetState::Sleep && p.peek_timer <= 0.0)
+        self.pets.iter().all(|p| {
+            p.state == PetState::Sleep
+                && p.peek_timer <= 0.0
+                && p.speech.is_none()
+                && p.look_at_me_timer <= 0.0
+        })
     }
 
     pub fn sleeping_pet_count(&self) -> usize {
@@ -835,11 +993,69 @@ impl World {
 
     fn update_drag(&mut self) {
         let press_edge = self.cursor.inside && self.cursor.down && !self.cursor.prev_down;
-        if press_edge && !self.laser_on && self.dragging.is_none() {
-            if let Some(idx) = self.pet_at(self.cursor.pos) {
+        if press_edge && !self.laser_on && self.dragging.is_none() && self.dragging_toy.is_none() {
+            // Prefer grabbing a toy if clicked directly (even out of a pet's mouth!),
+            // otherwise grab the pet.
+            if let Some(tidx) = self.toy_at(self.cursor.pos) {
+                self.begin_drag_toy(tidx);
+            } else if let Some(idx) = self.pet_at(self.cursor.pos) {
                 self.begin_drag(idx);
             }
         }
+
+        // ---- active toy drag & fling -------------------------------------
+        if let Some(tid) = self.dragging_toy {
+            let Some(tidx) = self.toys.iter().position(|t| t.id == tid && t.alive) else {
+                self.dragging_toy = None;
+                return;
+            };
+            if !self.cursor.down {
+                self.dragging_toy = None;
+                let throw_vel = (self.cursor.velocity * 0.72).clamp_length(520.0);
+                let toy = &mut self.toys[tidx];
+                toy.vel = throw_vel;
+                toy.was_airborne = true;
+                let pos = toy.pos;
+                self.emit(SimEventKind::Sparkle, pos);
+                return;
+            }
+            let r = self.toys[tidx].radius;
+            let new_pos = Vec2::new(
+                self.cursor.pos.x.clamp(r, (self.width - r).max(r)),
+                self.cursor.pos.y.clamp(r + 12.0, (self.floor_y - r).max(r + 12.0)),
+            );
+            let dx = new_pos.x - self.toys[tidx].pos.x;
+            let toy = &mut self.toys[tidx];
+            toy.pos = new_pos;
+            toy.vel = self.cursor.velocity * 0.25;
+            toy.spin += dx * 0.14;
+            toy.age = 0.0; // Never expire while the user is actively holding it!
+            toy.was_airborne = true;
+
+            // Nearby awake pets watch the held ball eagerly!
+            let is_ball = toy.is_ball();
+            if is_ball {
+                let n = self.pets.len();
+                for i in 0..n {
+                    let mut pet = self.pets[i].clone();
+                    if pet.is_dragged() || pet.state == PetState::Sleep || pet.is_airborne() {
+                        continue;
+                    }
+                    let dist = pet.body_center(self.pet_scale).distance(new_pos);
+                    if dist < 340.0 {
+                        pet.set_facing_from_dx(new_pos.x - pet.pos.x);
+                        pet.head_turn = if new_pos.x >= pet.pos.x { 1 } else { -1 };
+                        if pet.speech.is_none() && self.rng.chance(0.015) {
+                            self.say_pet(&mut pet, SpeechContext::BallHeld, 1.8, false);
+                        }
+                        self.pets[i] = pet;
+                    }
+                }
+            }
+            return;
+        }
+
+        // ---- active pet drag ---------------------------------------------
         let Some(id) = self.dragging else { return };
         let Some(idx) = self.pets.iter().position(|p| p.id == id) else {
             self.dragging = None;
@@ -866,6 +1082,50 @@ impl World {
         pet.state = PetState::Dragged;
     }
 
+    fn begin_drag_toy(&mut self, tidx: usize) {
+        let tid = self.toys[tidx].id;
+        let prev_holder = self.toys[tidx].held_by.take();
+        self.toys[tidx].age = 0.0;
+        self.toys[tidx].vel = Vec2::ZERO;
+        self.toys[tidx].was_airborne = true;
+        let tpos = self.toys[tidx].pos;
+        self.dragging_toy = Some(tid);
+        self.emit(SimEventKind::Sparkle, tpos);
+
+        // If snatched from a pet's mouth, the pet acts surprised and begs for a throw!
+        if let Some(hid) = prev_holder {
+            if let Some(idx) = self.pets.iter().position(|p| p.id == hid) {
+                let mut pet = self.pets[idx].clone();
+                pet.carried_toy = None;
+                pet.target_toy = None;
+                pet.go(PetState::PlayBow, 1.0);
+                pet.show_emote(Emote::Exclaim, 1.1);
+                self.say_pet(&mut pet, SpeechContext::BallHeld, 2.0, true);
+                self.pets[idx] = pet;
+            }
+        } else if self.toys[tidx].is_ball() {
+            // Wake up the interest of the closest awake pet!
+            let closest = self
+                .pets
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| !p.is_dragged() && p.state != PetState::Sleep)
+                .min_by(|(_, a), (_, b)| {
+                    a.body_center(self.pet_scale)
+                        .distance_sq(tpos)
+                        .total_cmp(&b.body_center(self.pet_scale).distance_sq(tpos))
+                })
+                .map(|(i, _)| i);
+            if let Some(idx) = closest {
+                let mut pet = self.pets[idx].clone();
+                pet.set_facing_from_dx(tpos.x - pet.pos.x);
+                pet.show_emote(Emote::Exclaim, 1.0);
+                self.say_pet(&mut pet, SpeechContext::BallHeld, 1.8, false);
+                self.pets[idx] = pet;
+            }
+        }
+    }
+
     fn begin_drag(&mut self, idx: usize) {
         let s = self.scale_f();
         let mut pet = self.pets[idx].clone();
@@ -884,6 +1144,7 @@ impl World {
         pet.pounce_goal = None;
         pet.peek_timer = 0.0;
         pet.peek_side = 0;
+        pet.look_at_me_timer = 0.0;
         pet.vel = Vec2::ZERO;
         let raw = pet.pos - self.cursor.pos;
         pet.drag_offset = Vec2::new(
@@ -893,12 +1154,12 @@ impl World {
         pet.go(PetState::Dragged, 0.0);
         pet.surface = Surface::Air;
         pet.show_emote(Emote::Question, 1.0);
+        self.say_pet(&mut pet, SpeechContext::PickedUp, 1.7, true);
         self.pets[idx] = pet;
         self.dragging = Some(self.pets[idx].id);
     }
 
     fn release_dragged_pet(&mut self, pet: &mut Pet) {
-        let s = self.scale_f();
         let (land_y, landing) = self.landing_surface_below(pet.pos.x, pet.pos.y - 0.5);
         pet.vel = Vec2::new(
             (self.cursor.velocity.x * 0.35).clamp(-220.0, 220.0),
@@ -912,6 +1173,7 @@ impl World {
             pet.go(PetState::Idle, 0.5);
             pet.next_think = self.time + self.rng.range(0.4, 0.9);
             self.emit(SimEventKind::Dust { count: 2 }, pet.pos);
+            self.say_pet(pet, SpeechContext::Landed, 1.5, false);
             if self.focus_mode {
                 self.put_to_sleep(pet, 9.0);
             }
@@ -920,7 +1182,6 @@ impl World {
             pet.jump = None;
             pet.go(PetState::Fall, 0.0);
         }
-        let _ = s;
     }
 
     /// Closest surface at or below `from_y` under column `x`.
@@ -1040,8 +1301,10 @@ impl World {
         let width = self.width;
         let floor_y = self.floor_y;
         let s = self.scale_f();
+        let dragged = self.dragging_toy;
+        let mut bonks: Vec<(usize, Vec2)> = Vec::new();
         for toy in &mut self.toys {
-            if !toy.alive {
+            if !toy.alive || dragged == Some(toy.id) {
                 continue;
             }
             if let Some(holder) = toy.held_by {
@@ -1069,6 +1332,38 @@ impl World {
                     pos: toy.pos,
                 });
             }
+
+            // Fast-moving balls gently bonk pets for a hilarious playful reaction!
+            if toy.is_ball() && toy.vel.length_sq() > 260.0 * 260.0 {
+                for (pi, pet) in self.pets.iter().enumerate() {
+                    if pet.is_dragged() || pet.is_airborne() {
+                        continue;
+                    }
+                    let center = pet.body_center(self.pet_scale);
+                    if center.distance(toy.pos) < 13.0 * s + toy.radius {
+                        let away = (toy.pos - center).normalized_or(Vec2::new(0.0, -1.0));
+                        toy.vel = Vec2::new(away.x * 180.0, -180.0);
+                        toy.was_airborne = true;
+                        bonks.push((pi, toy.pos));
+                        break;
+                    }
+                }
+            }
+        }
+        for (pi, pos) in bonks {
+            let mut pet = self.pets[pi].clone();
+            pet.show_emote(Emote::Exclaim, 1.0);
+            if pet.state != PetState::Sleep {
+                self.say_pet(&mut pet, SpeechContext::Bonked, 1.4, true);
+                let hop = 16.0 * s;
+                let start = pet.pos;
+                if matches!(pet.surface, Surface::Floor | Surface::Perch(_)) {
+                    pet.jump = Some(JumpArc::new(start, start, start.y - hop, 0.28, pet.surface));
+                    pet.go(PetState::Jump, 0.28);
+                }
+            }
+            self.emit(SimEventKind::Sparkle, pos);
+            self.pets[pi] = pet;
         }
     }
 
@@ -1132,6 +1427,14 @@ impl World {
                 pet.emote = None;
             }
         }
+        if let Some(sp) = pet.speech.as_mut() {
+            sp.time_left -= dt;
+            if sp.time_left <= 0.0 {
+                pet.speech = None;
+            }
+        }
+        pet.chat_cooldown = (pet.chat_cooldown - dt).max(0.0);
+        pet.look_at_me_timer = (pet.look_at_me_timer - dt).max(0.0);
         pet.bat_cooldown = (pet.bat_cooldown - dt).max(0.0);
         pet.social_cooldown = (pet.social_cooldown - dt).max(0.0);
         pet.emit_timer -= dt;
@@ -1352,6 +1655,7 @@ impl World {
                 pet.go(PetState::Petted, 2.6);
                 pet.emit_timer = 0.0;
                 pet.show_emote(Emote::Heart, 1.2);
+                self.say_pet(pet, SpeechContext::Petted, 1.9, false);
                 self.emit(
                     SimEventKind::Hearts { count: 2 },
                     pet.pos + Vec2::new(0.0, -(pet.sprite_size() + 2.0) * s),
@@ -1364,10 +1668,26 @@ impl World {
 
     fn step_sleep(&mut self, pet: &mut Pet, dt: f32) {
         let _ = dt;
+        // Fast cursor swipe right over a napping pet gently stirs them awake!
+        if !self.focus_mode
+            && self.cursor.inside
+            && self.cursor.speed > 520.0
+            && pet.hit_rect(self.pet_scale).contains(self.cursor.pos)
+        {
+            pet.stretch_timer = STRETCH_TIME * 0.6;
+            pet.go(PetState::Sit, 1.4);
+            pet.show_emote(Emote::Question, 1.0);
+            self.say_pet(pet, SpeechContext::WakeUp, 1.8, false);
+            pet.next_think = self.time + 1.2;
+            return;
+        }
         self.emit_sleep_zzz(pet);
         if pet.state_finished() {
             pet.stretch_timer = STRETCH_TIME;
             pet.go(PetState::Idle, 0.0);
+            if self.rng.chance(0.45) {
+                self.say_pet(pet, SpeechContext::WakeUp, 1.7, false);
+            }
             pet.next_think = self.time + self.rng.range(0.2, 0.7);
         }
     }
@@ -1794,15 +2114,18 @@ impl World {
             return;
         }
 
-        // 6. Default: sit for a bit, glance around curiously, or take a stroll.
+        // 6. Default: sit, glance around curiously, chat occasionally, hop, or stroll.
         let roll = self.rng.next_f32();
-        if roll < 0.30 {
+        if roll < 0.28 {
             pet.go(PetState::Sit, self.rng.range(1.5, 4.5));
-        } else if roll < 0.46 {
+        } else if roll < 0.44 {
             // Curious look-around (turn to inspect the desktop).
             pet.facing = -pet.facing;
             if self.rng.chance(0.4) {
                 pet.show_emote(Emote::Question, 0.9);
+            }
+            if self.rng.chance(0.16) {
+                self.say_pet(pet, SpeechContext::IdleChat, 2.2, false);
             }
             pet.next_think = self.time + self.rng.range(0.6, 1.3);
         } else if roll < 0.56 && matches!(pet.surface, Surface::Floor) {
@@ -2202,6 +2525,7 @@ impl World {
                 pet.go(PetState::Eat, 2.2);
                 pet.emit_timer = 0.25;
                 pet.show_emote(if pet.species.is_cat() { Emote::Fish } else { Emote::Paw }, 1.8);
+                self.say_pet(pet, SpeechContext::TreatYum, 1.9, false);
                 self.emit(
                     SimEventKind::Crumbs { count: 4 },
                     Vec2::new(pet.pos.x + pet.facing as f32 * 8.0 * s, self.floor_y - 4.0 * s),
@@ -2248,6 +2572,7 @@ impl World {
                 pet.target = None;
                 pet.go(PetState::Run, 4.8);
                 pet.show_emote(Emote::Bolt, 1.1);
+                self.say_pet(pet, SpeechContext::BallPlay, 1.5, false);
                 self.emit(
                     SimEventKind::Hearts { count: 1 },
                     pet.pos + Vec2::new(0.0, -(pet.sprite_size() + 4.0) * s),
@@ -3491,6 +3816,85 @@ mod tests {
         w.trigger_party();
         assert!(w.toys.len() >= 3, "party should toss multiple balls");
         assert!(w.pets.iter().all(|p| p.state == PetState::Run));
+    }
+
+    #[test]
+    fn user_can_grab_carry_fling_and_remove_balls() {
+        let mut w = test_world(1, 1);
+        for p in &mut w.pets {
+            p.peek_timer = 0.0;
+            p.pos = Vec2::new(260.0, w.floor_y);
+        }
+        w.toss_tennis(Vec2::new(300.0, w.floor_y - 60.0));
+        let toy_id = w.toys[0].id;
+        // First sample initializes the cursor before pressing.
+        w.update(
+            FIXED_DT,
+            CursorInput {
+                pos: w.toys[0].pos,
+                left_down: false,
+                inside: true,
+            },
+        );
+        let start = w.toys[0].pos;
+        // Press directly on the ball to grab & carry it.
+        w.update(
+            FIXED_DT,
+            CursorInput {
+                pos: start,
+                left_down: true,
+                inside: true,
+            },
+        );
+        assert_eq!(w.dragging_toy, Some(toy_id));
+        assert!(w.wants_pointer_capture(Vec2::new(0.0, 0.0)));
+
+        // Carry it across the screen, then release to fling.
+        let carried_pos = start + Vec2::new(90.0, -40.0);
+        w.update(
+            FIXED_DT,
+            CursorInput {
+                pos: carried_pos,
+                left_down: true,
+                inside: true,
+            },
+        );
+        assert!((w.toys[0].pos.x - carried_pos.x).abs() < 1.0);
+        w.update(
+            FIXED_DT,
+            CursorInput {
+                pos: carried_pos,
+                left_down: false,
+                inside: true,
+            },
+        );
+        assert!(w.dragging_toy.is_none());
+        assert!(w.toys[0].vel.x > 50.0, "releasing while moving should fling the ball");
+
+        // Right-clicking removes the toy and makes the nearby pet react.
+        let remove_at = w.toys[0].pos;
+        assert!(w.remove_toy_at(remove_at));
+        assert!(w.toys.is_empty());
+        assert!(w.pets.iter().any(|p| p.speech.is_some()));
+    }
+
+    #[test]
+    fn look_at_me_turns_pets_and_makes_them_speak_and_clear_toys_works() {
+        let mut w = test_world(1, 1);
+        for p in &mut w.pets {
+            p.peek_timer = 0.0;
+            p.pos = Vec2::new(150.0, w.floor_y);
+            p.facing = -1;
+        }
+        w.look_at_me(Vec2::new(600.0, w.floor_y - 40.0));
+        assert!(w.pets.iter().all(|p| p.facing == 1));
+        assert!(w.pets.iter().all(|p| p.speech.is_some()));
+        assert!(w.pets.iter().all(|p| World::pet_mood_label(p) == "Looking!"));
+
+        w.toss_yarn(Vec2::new(300.0, 300.0));
+        w.toss_tennis(Vec2::new(340.0, 300.0));
+        assert_eq!(w.clear_toys(), 2);
+        assert!(w.toys.is_empty());
     }
 
 }
