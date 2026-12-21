@@ -540,7 +540,21 @@ impl App {
         let sample = if !run.overlay.has_global_cursor() {
             run.fallback_cursor
         } else {
-            run.overlay.cursor()
+            // Merge winit button events with X11 QueryPointer so WSLg/XWayland
+            // clicks work reliably even when root QueryPointer omits button bits.
+            let mut polled = run.overlay.cursor();
+            if run.fallback_cursor.inside {
+                polled.left_down |= run.fallback_cursor.left_down;
+                polled.right_down |= run.fallback_cursor.right_down;
+                if !polled.inside {
+                    polled.local_x = run.fallback_cursor.local_x;
+                    polled.local_y = run.fallback_cursor.local_y;
+                    polled.global_x = run.fallback_cursor.global_x;
+                    polled.global_y = run.fallback_cursor.global_y;
+                    polled.inside = true;
+                }
+            }
+            polled
         };
         #[cfg(not(target_os = "linux"))]
         let sample = run.overlay.cursor();
@@ -610,15 +624,19 @@ impl App {
             }
         }
 
-        // Keep Wayland surface input region synced with pets, toys, and the open
-        // Quick Menu so empty desktop stays click-through while pets stay clickable.
+        // Sync per-entity interactive input regions on BOTH X11/XWayland (WSLg)
+        // AND pure Wayland so empty desktop stays click-through while the very
+        // first click on any pet, toy, or the open Quick Menu lands immediately.
         #[cfg(target_os = "linux")]
-        if !run.overlay.has_global_cursor() {
+        {
             let mut rects = std::mem::take(&mut run.input_regions_scratch);
             rects.clear();
-            if run.quick_menu.open {
-                rects.push(run.quick_menu.rect);
-            } else if run.world.dragging.is_some() || run.world.dragging_toy.is_some() {
+            if run.world.laser_on {
+                // Never block desktop clicks while laser pointer mode is active.
+            } else if run.quick_menu.open
+                || run.world.dragging.is_some()
+                || run.world.dragging_toy.is_some()
+            {
                 rects.push(Rect::new(
                     0,
                     0,
@@ -628,20 +646,40 @@ impl App {
             } else {
                 let s = run.world.pet_scale;
                 for pet in &run.world.pets {
-                    rects.push(pet.hit_rect(s).inflate(4, 4));
+                    rects.push(pet.hit_rect(s).inflate(6, 6));
                 }
                 for toy in &run.world.toys {
                     if toy.alive {
-                        rects.push(toy.hit_rect(s).inflate(5, 5));
+                        rects.push(toy.hit_rect(s).inflate(6, 6));
                     }
                 }
             }
-            run.presenter.set_input_regions(&rects);
+            if run.overlay.has_global_cursor() {
+                run.overlay.set_input_regions(&rects);
+            } else {
+                // Wayland `wl_surface::set_input_region` uses surface-local
+                // logical coordinates, so divide by `scale_factor` on HiDPI
+                // displays (e.g. WSLg at 125%/150%/200% Windows scaling).
+                let sf = run.window.scale_factor().max(1.0);
+                if (sf - 1.0).abs() > 0.01 {
+                    for r in &mut rects {
+                        let x0 = (r.x as f64 / sf).floor() as i32;
+                        let y0 = (r.y as f64 / sf).floor() as i32;
+                        let x1 = (r.right() as f64 / sf).ceil() as i32;
+                        let y1 = (r.bottom() as f64 / sf).ceil() as i32;
+                        *r = Rect::new(x0, y0, (x1 - x0).max(1), (y1 - y0).max(1));
+                    }
+                }
+                run.presenter.set_input_regions(&rects);
+            }
             run.input_regions_scratch = rects;
         }
 
-        let want_capture = run.quick_menu.open || run.world.wants_pointer_capture(cursor_pos);
-        run.set_click_through(!want_capture);
+        #[cfg(not(target_os = "linux"))]
+        {
+            let want_capture = run.quick_menu.open || run.world.wants_pointer_capture(cursor_pos);
+            run.set_click_through(!want_capture);
+        }
 
         // ---- render + present --------------------------------------------
         let tooltip = if self.config.show_mood_tooltips {

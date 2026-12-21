@@ -911,7 +911,9 @@ impl World {
             self.cursor.speed = 0.0;
             self.cursor.inside = inside;
             self.cursor.down = input.left_down && inside;
-            self.cursor.prev_down = self.cursor.down;
+            // Do not swallow a genuine click that lands on the very first cursor
+            // sample (common on Wayland / WSLg where input arrives on entry).
+            self.cursor.prev_down = false;
             self.cursor.idle_time = 0.0;
             self.cursor.wiggle = 0.0;
             return;

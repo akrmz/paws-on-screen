@@ -139,6 +139,9 @@ pub struct Overlay {
     metrics: ScreenMetrics,
     click_through: bool,
     visible: bool,
+    input_rects_scratch: Vec<xproto::Rectangle>,
+    input_sig: u64,
+    input_valid: bool,
 }
 
 impl Overlay {
@@ -159,6 +162,9 @@ impl Overlay {
             },
             click_through: true,
             visible: true,
+            input_rects_scratch: Vec::with_capacity(24),
+            input_sig: 0,
+            input_valid: false,
         };
         match X11Inner::connect(window) {
             Ok(inner) => {
@@ -240,12 +246,63 @@ impl Overlay {
         self.x11.is_some()
     }
 
+    /// Update the X11 XShape `SK::INPUT` region directly from per-entity
+    /// rectangles (pets, toys, open Quick Menu). Unlike toggling between empty
+    /// and full-screen *after* hovering, this ensures the very first click
+    /// lands directly on our window on X11, XWayland, and WSLg while leaving
+    /// empty desktop pixels 100% click-through.
+    pub fn set_input_regions(&mut self, rects: &[crate::math::Rect]) {
+        let Some(x11) = &self.x11 else {
+            return;
+        };
+        let mut sig: u64 = 0xcbf2_9ce4_8422_2325;
+        for r in rects {
+            for v in [r.x, r.y, r.w, r.h] {
+                sig = (sig ^ v as u64).wrapping_mul(0x0000_0100_0000_01b3);
+            }
+        }
+        sig ^= rects.len() as u64;
+        if self.input_valid && sig == self.input_sig {
+            return;
+        }
+        self.input_sig = sig;
+        self.input_valid = true;
+        self.click_through = rects.is_empty();
+
+        let (mw, mh) = (self.metrics.width.max(1), self.metrics.height.max(1));
+        self.input_rects_scratch.clear();
+        for r in rects {
+            let Some(cr) = r.clamp_to_screen(mw, mh) else {
+                continue;
+            };
+            if cr.w > 0 && cr.h > 0 {
+                self.input_rects_scratch.push(xproto::Rectangle {
+                    x: cr.x.clamp(i16::MIN as i32, i16::MAX as i32) as i16,
+                    y: cr.y.clamp(i16::MIN as i32, i16::MAX as i32) as i16,
+                    width: cr.w.clamp(1, u16::MAX as i32) as u16,
+                    height: cr.h.clamp(1, u16::MAX as i32) as u16,
+                });
+            }
+        }
+        let _ = x11.conn.shape_rectangles(
+            SO::SET,
+            SK::INPUT,
+            ClipOrdering::UNSORTED,
+            x11.window,
+            0,
+            0,
+            &self.input_rects_scratch,
+        );
+        let _ = x11.conn.flush();
+    }
+
     /// Empty XShape input region = whole window click-through.
     pub fn set_click_through(&mut self, enabled: bool) {
-        if self.click_through == enabled {
+        if self.click_through == enabled && self.input_valid {
             return;
         }
         self.click_through = enabled;
+        self.input_valid = false;
         self.apply_input_shape(enabled);
     }
 

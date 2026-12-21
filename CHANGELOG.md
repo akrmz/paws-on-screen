@@ -4,6 +4,24 @@ All notable changes to PawsOnScreen are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] - 2026-12-21
+
+### Fixed
+- **Linux, Wayland & WSLg pet interaction:**
+  - Switched X11/XWayland (`SK::INPUT`) and pure Wayland (`wl_surface::set_input_region`) to **per-entity input regions** covering pets, toys, and full-screen only during active drags/open Quick Menu/laser-off — the very first click now lands reliably on WSLg, GNOME, KDE, Sway, and Hyprland while empty desktop pixels stay 100% click-through.
+  - Added a `winit` window-event pointer fallback (`CursorMoved` / `CursorLeft` / `MouseInput`) for pure Wayland and merged `winit` button presses with X11 `QueryPointer` so WSLg/XWayland never drops clicks.
+  - Converted Wayland `set_input_region` rectangles from physical pixels to logical coordinates (`scale_factor`) so HiDPI displays (125% / 150% / 200%) align clicks accurately.
+  - Fixed `X11` overlay `origin_x` / `origin_y` using `translate_to_root(window)` and `same_screen` checks (fixes click offsets on desktops with top panels, left docks, or multiple monitors).
+  - Fixed first-click swallow in `World::update_cursor` (`prev_down = false` on the initial sample).
+  - Pressing `Escape` on Linux/macOS now closes the Quick Menu or turns off the laser pointer instead of quitting the app.
+
+### Added
+- **Generic one-line installers** (`scripts/install.sh` for Linux/macOS, `scripts/install.ps1` for Windows with optional `$env:PAWS_PORTABLE=1`) with automatic `SHA256SUMS` verification, macOS Gatekeeper cleanup, and Linux `~/.local` `.desktop`/icon install.
+- **Arabic README (`README.ar.md`)** and upgraded newbie-friendly English **`README.md`** with top language switcher.
+
+### Performance
+- Scanned only dirty regions in `X11Presenter::update_bounding_shape`, row-sliced `WaylandPresenter::present` and `X11Presenter::put_region`, cached Wayland/X11 input region signatures (zero protocol spam when idle), and removed per-tick `Vec` allocations in `World::cleanup` and `apply_input_shape`.
+
 ## [0.4.0] - 2026-12-21
 
 ### Added
