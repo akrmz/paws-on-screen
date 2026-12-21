@@ -1,10 +1,17 @@
-//! Windows tray icon, menu and global hotkeys.
+//! Desktop tray icon, menu and global hotkeys for Windows, macOS and Linux.
 //!
-//! `tray-icon`/`muda` create a hidden message-only window on the calling
-//! thread, so [`Tray::new`] must run on the same thread as the winit event
-//! loop (we call it from `resumed`). Menu clicks and hotkey presses are
-//! forwarded through the caller-supplied `notify` callback, which in the app
-//! sends a winit user event to wake the event loop immediately.
+//! * Windows: `tray-icon`/`muda` use a hidden message-only window on the
+//!   calling thread, `global-hotkey` uses `RegisterHotKey`.
+//! * macOS: `tray-icon` adds an `NSStatusItem` to the menu bar,
+//!   `global-hotkey` registers Carbon hotkeys.
+//! * Linux: `tray-icon` exports a StatusNotifierItem over D-Bus (ksni, no
+//!   GTK/AppIndicator libraries required), `global-hotkey` grabs keys on the
+//!   X11 display (X11 or XWayland; unavailable on pure Wayland).
+//!
+//! The tray must be created on the same thread as the winit event loop (we
+//! call it from `resumed`). Menu clicks and hotkey presses are forwarded
+//! through the caller-supplied `notify` callback, which in the app sends a
+//! winit user event to wake the event loop immediately.
 
 use std::sync::Arc;
 

@@ -1,7 +1,11 @@
-//! Non-Windows fallback so the crate still compiles (and its tests run) on
-//! other hosts. The real overlay implementation targets Windows 11: here the
-//! window is a plain transparent winit window with no click-through, no tray,
-//! no global hotkeys and no cursor polling, so pets are simulated but inert.
+//! Fallback for targets without a native overlay backend (neither Windows,
+//! Linux X11 nor macOS). The window is a plain transparent winit window with
+//! no click-through, no cursor polling and no window enumeration, so pets are
+//! simulated but inert.
+
+use std::sync::Arc;
+
+use winit::window::Window;
 
 use super::{CursorSample, ScreenMetrics, WindowRect};
 
@@ -20,43 +24,25 @@ pub struct Overlay {
 }
 
 impl Overlay {
-    pub fn new(_hwnd_raw: isize) -> Self {
-        Self {
+    pub fn new(window: &Arc<Window>) -> Result<Self, String> {
+        let size = window.inner_size();
+        let width = size.width.max(1) as i32;
+        let height = size.height.max(1) as i32;
+        let floor_y = (height - 56).clamp(1, height);
+        Ok(Self {
             click_through: true,
             visible: true,
             metrics: ScreenMetrics {
                 origin_x: 0,
                 origin_y: 0,
-                width: 1920,
-                height: 1080,
-                floor_y: 1040,
+                width,
+                height,
+                floor_y,
             },
-        }
-    }
-
-    pub fn hwnd_raw(&self) -> isize {
-        0
+        })
     }
 
     pub fn metrics(&self) -> ScreenMetrics {
-        self.metrics
-    }
-
-    /// Adopt the real window size (physical pixels) once the winit window
-    /// exists, so the simulation matches the monitor instead of the 1920x1080
-    /// placeholder. The floor sits a little above the bottom edge to leave
-    /// room for a dock/taskbar.
-    pub fn set_screen_size(&mut self, width: i32, height: i32) -> ScreenMetrics {
-        let width = width.max(1);
-        let height = height.max(1);
-        let floor_y = (height - 56).clamp(1, height);
-        self.metrics = ScreenMetrics {
-            origin_x: 0,
-            origin_y: 0,
-            width,
-            height,
-            floor_y,
-        };
         self.metrics
     }
 

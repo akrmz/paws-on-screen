@@ -7,6 +7,7 @@
 pub mod config;
 pub mod math;
 pub mod platform;
+pub mod present;
 pub mod render;
 pub mod sim;
 pub mod tray;

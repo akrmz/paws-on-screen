@@ -1,0 +1,91 @@
+//! `softbuffer` presenter: Windows layered colour-key window and the opaque
+//! Wayland fallback.
+
+use std::num::NonZeroU32;
+use std::sync::Arc;
+
+use winit::window::Window;
+
+use super::clamp_regions;
+use crate::math::Rect;
+
+pub struct SoftPresenter {
+    // Kept alive for the lifetime of the surface.
+    _context: softbuffer::Context<Arc<Window>>,
+    surface: softbuffer::Surface<Arc<Window>, Arc<Window>>,
+    size: (u32, u32),
+}
+
+impl SoftPresenter {
+    pub fn new(window: Arc<Window>) -> Result<Self, String> {
+        let context = softbuffer::Context::new(window.clone())
+            .map_err(|err| format!("could not create the software buffer context: {err}"))?;
+        let surface = softbuffer::Surface::new(&context, window)
+            .map_err(|err| format!("could not create the software buffer surface: {err}"))?;
+        Ok(Self {
+            _context: context,
+            surface,
+            size: (0, 0),
+        })
+    }
+
+    pub fn present(&mut self, frame: &[u32], width: u32, height: u32, regions: &[Rect]) {
+        let (Some(w), Some(h)) = (NonZeroU32::new(width), NonZeroU32::new(height)) else {
+            return;
+        };
+        let resized = self.size != (width, height);
+        if resized {
+            if self.surface.resize(w, h).is_err() {
+                return;
+            }
+            self.size = (width, height);
+        }
+
+        let full = Rect::new(0, 0, width as i32, height as i32);
+        let regions: Vec<Rect> = if resized {
+            vec![full]
+        } else {
+            clamp_regions(regions, width, height)
+        };
+        if regions.is_empty() {
+            return;
+        }
+
+        let Ok(mut buffer) = self.surface.buffer_mut() else {
+            // Transient failures (e.g. the window is minimised/hidden) just skip a frame.
+            return;
+        };
+        let stride = width as usize;
+        for region in &regions {
+            for y in region.y..region.bottom() {
+                let start = y as usize * stride + region.x as usize;
+                let end = start + region.w as usize;
+                if end <= frame.len() && end <= buffer.len() {
+                    buffer[start..end].copy_from_slice(&frame[start..end]);
+                }
+            }
+        }
+        if regions.len() == 1 && regions[0] == full {
+            let _ = buffer.present();
+        } else {
+            let mut rects: Vec<softbuffer::Rect> = Vec::with_capacity(regions.len());
+            for region in &regions {
+                let (Ok(rw), Ok(rh)) = (u32::try_from(region.w), u32::try_from(region.h)) else {
+                    continue;
+                };
+                let (Some(rw), Some(rh)) = (NonZeroU32::new(rw), NonZeroU32::new(rh)) else {
+                    continue;
+                };
+                rects.push(softbuffer::Rect {
+                    x: region.x as u32,
+                    y: region.y as u32,
+                    width: rw,
+                    height: rh,
+                });
+            }
+            if !rects.is_empty() {
+                let _ = buffer.present_with_damage(&rects);
+            }
+        }
+    }
+}

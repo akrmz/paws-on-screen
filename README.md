@@ -2,14 +2,15 @@
 
 ![PawsOnScreen gameplay preview](docs/preview.gif)
 
-A tiny native desktop-pet world in pure Rust for Windows 11. Cats and dogs live on your
-desktop: they roam the taskbar, chase flies and butterflies, follow your cursor, nap in the
-sun, hop onto the title bars of your open windows, play with yarn balls and tennis balls,
-and get the zoomies together.
+A tiny native desktop-pet world in pure Rust for Windows, macOS and Linux. Cats and dogs
+live on your desktop: they roam the taskbar (or the Dock / panel), chase flies and
+butterflies, follow your cursor, nap in the sun, hop onto the title bars of your open
+windows, play with yarn balls and tennis balls, and get the zoomies together.
 
 - **No runtime, no web view, no external assets.** One stripped native executable.
-- **Never steals focus.** The overlay is a borderless, always-on-top layered window with
-  `WS_EX_NOACTIVATE`; it cannot become the foreground window.
+- **Never steals focus.** The overlay is a borderless, always-on-top transparent window
+  that cannot become the foreground window (Windows `WS_EX_NOACTIVATE`, X11 Utility
+  window, macOS accessory app with `ignoresMouseEvents`).
 - **Click-through everywhere.** Empty pixels pass clicks straight to the desktop. The
   pointer is only captured while hovering a pet/toy or dragging one.
 - **Yields to fullscreen.** Games, movies and presentations pause and hide the pets
@@ -43,34 +44,34 @@ cargo build --release
 The app starts in the system tray (orange tabby icon). There is no console window in
 release builds and no main window — the pets simply appear on the taskbar.
 
-Requirements: Windows 11 and a stable Rust toolchain (1.85+). The crate has no C compiler,
-no build scripts of our own and no external runtime dependencies. macOS and Linux can build
-it too — see [Building on other operating systems](#building-on-other-operating-systems).
+Requirements: Windows 10/11, macOS 11+, or a Linux desktop, and a stable Rust toolchain
+(1.92+). The crate has no C compiler, no build scripts of our own and no external runtime
+dependencies. macOS and Linux build the same feature set — see
+[Building on other operating systems](#building-on-other-operating-systems).
 
 ## Building on other operating systems
 
-The app is made for Windows 11, but the crate builds and runs on macOS and Linux as well.
-Those builds give you a working preview of the pets (same simulation, renderer, sprites,
-config and frame pacing); the Win32 overlay features — click-through, cursor tracking, tray
-icon, global hotkeys and fullscreen auto-pause — are Windows-only.
+The overlay, tray icon, global hotkeys, cursor tracking, window perching and fullscreen
+auto-pause are implemented natively on all three platforms:
 
-| | Windows 11 | macOS | Linux (X11 / Wayland) |
-| --- | --- | --- | --- |
-| `cargo build --release`, `cargo test` | yes | yes | yes |
-| Pets appear, roam, nap, play with each other | yes | yes | yes |
-| Cursor tracking (petting, dragging, laser, following) | yes | no | no |
-| Click-through empty pixels | yes | no | no |
-| Tray icon + menu, global hotkeys | yes | no | no |
-| Fullscreen auto-pause, window perching | yes | no | no |
+| | Windows 10/11 | macOS 11+ | Linux (X11 / XWayland) | Linux (pure Wayland) |
+| --- | --- | --- | --- | --- |
+| `cargo build --release`, `cargo test` | yes | yes | yes | yes |
+| Pets appear, roam, nap, play with each other | yes | yes | yes | yes |
+| Transparent background | layered colour key | Core Animation layer (ARGB) | 32-bit ARGB visual, or XShape region without a compositor | opaque window |
+| Cursor tracking (petting, dragging, laser, following) | yes | yes | yes | no |
+| Click-through empty pixels | yes | yes (overlay always ignores mouse events; clicks never activate the app) | XShape input region | no |
+| Tray icon + menu, global hotkeys | yes | yes | tray yes, hotkeys on X11/XWayland | tray only |
+| Fullscreen auto-pause, window perching | yes | yes | yes (X11 windows) | no |
 
 The macOS and Linux targets are compile-checked from the Windows dev machine with
 `cargo clippy --target aarch64-apple-darwin --all-targets` and
-`cargo clippy --target x86_64-unknown-linux-gnu --all-targets` (zero warnings); the 78 unit
-tests are OS-agnostic and never open a window.
+`cargo clippy --target x86_64-unknown-linux-gnu --all-targets`; the 78 unit tests are
+OS-agnostic and never open a window.
 
 ### macOS
 
-1. Install the Xcode command line tools (linker) and Rust 1.85+:
+1. Install the Xcode command line tools (linker) and Rust 1.92+:
    ```sh
    xcode-select --install
    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
@@ -83,20 +84,24 @@ tests are OS-agnostic and never open a window.
    ./target/release/paws-on-screen
    ```
 
-Nothing else is needed: `winit` uses AppKit and `softbuffer` uses Core Graphics, both part
-of the system.
+Nothing else is needed: `winit` uses AppKit, the overlay draws through a Core Animation
+layer and windows are enumerated with Core Graphics, all part of the system. The app runs
+as a menu-bar accessory (no Dock icon). On first launch macOS may ask whether the terminal
+or app may monitor input; window bounds and the global cursor position work without any
+special permission. Release `.app` bundles are ad-hoc signed; if Gatekeeper blocks one,
+right-click it and choose **Open**.
 
 ### Linux
 
-1. Install a Rust toolchain (1.85+) and a C compiler/linker:
+1. Install a Rust toolchain (1.92+) and a C compiler/linker:
    - Debian / Ubuntu: `sudo apt install build-essential`
    - Fedora: `sudo dnf install gcc`
    - Arch: `sudo pacman -S base-devel`
 2. No X11/Wayland `-dev` packages are needed to compile: the windowing backends are opened
-   with `dlopen` at runtime. To actually open the window you need a running X11 session or
-   Wayland compositor with the usual client libraries (`libx11`, `libxcb`, `libxkbcommon`,
-   `libwayland-client`; on Debian/Ubuntu `sudo apt install libx11-6 libxcb1 libxkbcommon0
-   libwayland-client0`).
+   with `dlopen` at runtime and the overlay uses the pure-Rust `x11rb` protocol client. To
+   actually open the window you need a running X11 session (or XWayland) with the usual
+   client libraries (`libx11`, `libxcb`, `libxkbcommon`, `libwayland-client`; on
+   Debian/Ubuntu `sudo apt install libx11-6 libxcb1 libxkbcommon0 libwayland-client0`).
 3. Build and run:
    ```sh
    cd paws-on-screen
@@ -105,26 +110,31 @@ of the system.
    ./target/release/paws-on-screen
    ```
 
-`Cargo.toml` enables the Linux backends (`winit` features `x11`, `wayland`,
-`wayland-dlopen`; `softbuffer` features `x11`, `x11-dlopen`, `wayland`, `wayland-dlopen`).
-They are no-ops on Windows and macOS, and the Windows-only crates (`windows`, `tray-icon`,
-`muda`, `global-hotkey`) are gated under `[target.'cfg(windows)'.dependencies]`.
+On an X11 desktop — and on Wayland desktops that provide XWayland, which is the default on
+GNOME, KDE, Xfce, Cinnamon, MATE and most others — the app forces winit's X11 backend (when
+`DISPLAY` is set) to get:
 
-### What the preview build does
+- **Real per-pixel transparency**: the window is created with a 32-bit ARGB visual and
+  pixels are uploaded with alpha (`0xAARRGGBB`, key colour → `0x00`), composited by the
+  window manager / XWayland compositor. When no compositor is running (or the X server has
+  no 32-bit visual), the overlay switches to an XShape bounding region built from the
+  opaque pixels, which gives crisp binary transparency everywhere.
+- **Click-through** through the XShape *input* region: empty while the cursor is over the
+  desktop, full-screen while it hovers a pet or toy.
+- **Cursor tracking** with `QueryPointer` (no focus needed), **window perching** from EWMH
+  `_NET_CLIENT_LIST` / `_NET_FRAME_EXTENTS`, and **fullscreen auto-pause** from
+  `_NET_ACTIVE_WINDOW` / `_NET_WM_STATE_FULLSCREEN`.
+- **Tray icon** as a StatusNotifierItem over D-Bus (via `tray-icon`'s `ksni` backend, so
+  no GTK or AppIndicator system libraries are required; the desktop needs a
+  StatusNotifierItem host such as KDE, Xfce, Cinnamon, MATE or the AppIndicator extension
+  on GNOME) and **global hotkeys** through X11 (`global-hotkey`).
 
-On macOS and Linux, `src/platform/fallback.rs` and `src/tray/fallback.rs` stand in for the
-Win32 overlay and tray. The event loop, fixed 60 Hz simulation, renderer, softbuffer
-surface, config file and frame pacing are the same code as on Windows, so the pets roam,
-nap, chase critters, play with toys and socialise on a transparent always-on-top window
-sized to your primary monitor. Because the fallback cannot query the global cursor or shape
-the window:
-
-- pets ignore the mouse (no petting, dragging, laser or cursor-following) and never perch;
-- there is no tray icon, menu or global hotkeys, and the fullscreen pause is disabled;
-- the window is a normal top-level window that covers the desktop while it runs. Focus it
-  and press `Esc`, or press `Ctrl+C` in the terminal, to quit.
-
-For the real desktop-pet experience, build on Windows 11.
+The window is a Utility window kept above normal windows, off the taskbar/pager and on all
+workspaces. Under XWayland, native Wayland windows are not listed in EWMH, so pets only
+perch on X11 windows and only X11 fullscreen apps trigger the pause. A pure Wayland session
+(no `DISPLAY`, or XWayland unavailable) falls back to winit's Wayland backend: the pets
+still roam the screen in an opaque window, with a tray icon if the desktop supports SNI.
+Focus the window and press `Esc`, or use the tray's **Quit**, to exit.
 
 ## Controls
 
@@ -186,7 +196,9 @@ If the overlay is hidden at shutdown it starts hidden and waits for `Ctrl+Alt+P`
 Settings live in a TOML file:
 
 ```
-%APPDATA%\PawsOnScreen\PawsOnScreen\config\config.toml
+Windows: %APPDATA%\PawsOnScreen\PawsOnScreen\config\config.toml
+macOS:   ~/Library/Application Support/com.PawsOnScreen.PawsOnScreen/config/config.toml
+Linux:   ~/.config/paws-on-screen/config.toml
 ```
 
 ```toml
@@ -293,8 +305,8 @@ To add a brand-new small sprite: add the pattern constant to `patterns.rs`, crea
 `Particle::sprite`. Sprites are anchored by their center; pets are anchored at the feet
 center (`Pet::pos`) and drawn bottom-aligned.
 
-The tray icon is a 16x16 ASCII cat face in `src/tray/windows.rs` (`ICON_FACE`), scaled 2x
-at runtime into a 32x32 RGBA icon.
+The tray icon is a 16x16 ASCII cat face in `src/tray/desktop.rs` (`ICON_FACE`), scaled 2x
+at runtime into a 32x32 RGBA icon on every platform.
 
 ### Tune the behaviour
 
@@ -306,7 +318,7 @@ at runtime into a 32x32 RGBA icon.
 | Ball/treat physics (gravity, restitution, friction, lifetimes) | `src/sim/toy.rs` |
 | Critter flight, wobble and lifetimes | `src/sim/critter.rs` |
 | Frame pacing (30 / 10 / 0 FPS), perch polling, fullscreen polling | constants at the top of `src/main.rs` |
-| Tray menu labels and check marks | `src/tray/windows.rs` and `src/tray.rs` |
+| Tray menu labels and check marks | `src/tray/desktop.rs` and `src/tray.rs` |
 
 ## Architecture
 
@@ -320,8 +332,17 @@ src/
     mod.rs           OS-agnostic Overlay/ScreenMetrics/WindowRect/CursorSample types
     windows.rs       layered click-through overlay, cursor polling, window enumeration,
                      fullscreen detection, single-instance mutex
-    fallback.rs      preview overlay for macOS/Linux (window metrics only; no click-through,
-                     cursor polling, window enumeration or fullscreen detection)
+    x11.rs           X11/XWayland overlay: EWMH perches & fullscreen, XShape input region,
+                     QueryPointer cursor polling, _NET_WM_STATE hints, single-instance socket
+    macos.rs         AppKit/CoreGraphics overlay: ignores-mouse-events window, NSEvent cursor
+                     polling, CGWindowList perches & fullscreen, single-instance socket
+    unix.rs          shared Unix helpers: single-instance socket, local hour
+    fallback.rs      inert overlay for targets without a native backend
+  present/           per-platform frame presentation (0x00RRGGBB key colour -> transparent)
+    mod.rs           Presenter selection (Soft / X11 / Mac)
+    soft.rs          softbuffer presenter: Windows layered window + opaque Wayland fallback
+    x11.rs           ARGB PutImage into a depth-32 visual, or XShape bounding region
+    macos.rs         premultiplied ARGB CGImage on a flipped Core Animation sublayer
   sim/               OS-agnostic, deterministic simulation (fixed 60 Hz step)
     pet.rs           Pet, states, personality, jump arcs, emotes
     critter.rs       flies, butterflies, fireflies
@@ -333,30 +354,42 @@ src/
     patterns.rs      ASCII sprite matrices (zero external assets)
     sprites.rs       palette lookups, frame selection, small sprites
     mod.rs           frame composition, particle pool, dirty-rect tracking
-  tray.rs            OS-agnostic tray actions/menu ids + Windows tray/hotkey wiring
+  tray.rs            OS-agnostic tray actions/menu ids + tray/hotkey wiring
   tray/
-    windows.rs       tray-icon + muda menu + global-hotkey registration
-    fallback.rs      no-op tray for non-Windows builds
+    desktop.rs       tray-icon + muda menu + global-hotkey registration (Windows/macOS/Linux)
+    fallback.rs      no-op tray for other targets
 ```
 
 **Frame loop.** The simulation steps at a fixed 60 Hz with an accumulator. The renderer
-composes into a full-screen `u32` frame (`0x00RRGGBB`, key colour `0x00010203`); the Win32
-overlay converts that key to transparent via `SetLayeredWindowAttributes(LWA_COLORKEY)`.
+composes into a full-screen `u32` frame (`0x00RRGGBB`, key colour `0x00010203`). Each
+platform presenter turns that key colour into real transparency:
+
+- **Windows** keeps the `softbuffer` layered window and maps the key to transparent with
+  `SetLayeredWindowAttributes(LWA_COLORKEY)`.
+- **Linux X11** uploads premultiplied ARGB with `PutImage` into a depth-32 window when a
+  compositor is running, or rebuilds an XShape bounding region from the opaque pixels when
+  there is none.
+- **macOS** creates a premultiplied ARGB `CGImage` (key → alpha 0) and sets it as the
+  contents of a flipped `CALayer` inside a non-opaque, clear-background `NSWindow`.
+
 Each frame the renderer reports small dirty rectangles per drawn item; the event loop
-merges them with the previous frame's boxes and hands only those to
-`softbuffer::Buffer::present_with_damage`, so a few 32x32-base sprites cost a few thousand
-pixels of GDI blitting instead of a full 1920x1080 surface copy.
+merges them with the previous frame's boxes and hands only those to the presenter, so a few
+32x32-base sprites cost a few thousand pixels of blitting instead of a full 1920x1080
+surface copy.
 
 **Pacing.** 30 FPS while pets are active, 10 FPS when everyone is asleep and nothing else
 moves (`World::is_quiet`), and 0 FPS (no timer, no simulation, no rendering) while hidden
 or paused for a fullscreen foreground window. A fullscreen pause re-checks the foreground
 window every 400 ms; a user-hidden overlay sleeps until a tray/hotkey event wakes it.
 
-**Click-through.** Every frame the cursor is sampled with `GetCursorPos` +
-`GetAsyncKeyState`. `World::wants_pointer_capture` decides whether the cursor is over a
-pet/toy or a drag is active; only then is `WS_EX_TRANSPARENT` cleared. The window never
-activates (`WS_EX_NOACTIVATE`, `SW_SHOWNOACTIVATE`, `SWP_NOACTIVATE`), so clicking a pet
-does not pull focus from your editor.
+**Click-through.** Every frame the global cursor position and left button are polled
+(`GetCursorPos`/`GetAsyncKeyState` on Windows, `QueryPointer` on X11, `NSEvent` on macOS).
+`World::wants_pointer_capture` decides whether the cursor is over a pet/toy or a drag is
+active; only then is the window made hit-testable (`WS_EX_TRANSPARENT` cleared on Windows,
+a full-window XShape input region on X11). The overlay never activates: Windows uses
+`WS_EX_NOACTIVATE`/`SWP_NOACTIVATE`, X11 uses a Utility window, and the macOS window keeps
+`ignoresMouseEvents = true` for its whole lifetime so a click can never pull focus from
+your editor — petting and dragging there are driven purely by global polling.
 
 ## Performance
 
@@ -389,12 +422,19 @@ sanitisation, menu-id parsing and hotkey mapping.
 
 ## Notes
 
-- Target is Windows 11. macOS and Linux build the same simulation and renderer against a
-  preview overlay and no-op tray (see
-  [Building on other operating systems](#building-on-other-operating-systems)); the Win32
-  overlay, tray and hotkeys are Windows-only.
-- Single instance: a named mutex (`Local\PawsOnScreen.SingleInstance.v1`) makes a second
-  launch exit immediately.
+- Windows 10/11, macOS 11+ and Linux (X11 / XWayland) get the full feature set; a pure
+  Wayland session without XWayland falls back to an opaque window with no cursor tracking
+  or perching (see
+  [Building on other operating systems](#building-on-other-operating-systems)).
+- Single instance: a named mutex (`Local\PawsOnScreen.SingleInstance.v1`) on Windows and a
+  per-user Unix socket (`$XDG_RUNTIME_DIR/paws-on-screen.sock`, else
+  `/tmp/paws-on-screen-<uid>.sock`) on macOS/Linux make a second launch exit immediately.
+- The macOS overlay keeps `ignoresMouseEvents = true` permanently so clicks on a pet pass
+  through to the app underneath instead of activating PawsOnScreen; petting and dragging
+  still work because the cursor and mouse button are polled globally.
+- On Linux, the app prefers X11 when `DISPLAY` is set (native X11 or XWayland) to get the
+  ARGB overlay, XShape click-through, EWMH perches and X11 global hotkeys; a pure Wayland
+  session keeps winit's Wayland backend. The tray icon needs a StatusNotifierItem host.
 
 ## License
 

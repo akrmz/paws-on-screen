@@ -1,8 +1,8 @@
 [package]
 name = "paws-on-screen"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.92"
 description = "PawsOnScreen - a tiny native desktop pet companion written in pure Rust"
 license = "MIT"
 repository = "https://github.com/akrmz/paws-on-screen"
@@ -22,15 +22,19 @@ winit = { version = "0.30.13", default-features = false, features = [
     "wayland",
     "wayland-dlopen",
 ] }
+serde = { version = "1.0.230", features = ["derive"] }
+toml = "1.2"
+directories = "6.0"
+
+# `softbuffer` backs the Windows layered window and the opaque Wayland
+# fallback; macOS draws through Core Animation instead.
+[target.'cfg(any(windows, all(unix, not(target_os = "macos"))))'.dependencies]
 softbuffer = { version = "0.4.8", default-features = false, features = [
     "x11",
     "x11-dlopen",
     "wayland",
     "wayland-dlopen",
 ] }
-serde = { version = "1.0.230", features = ["derive"] }
-toml = "1.2"
-directories = "6.0"
 
 [target.'cfg(windows)'.dependencies]
 tray-icon = { version = "0.28.0", default-features = false }
@@ -49,14 +53,77 @@ windows = { version = "0.101.0", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+# macOS: native status-bar tray, Carbon global hotkeys, and AppKit/QuartzCore/
+# CoreGraphics bindings for the transparent overlay, cursor polling, window
+# enumeration and fullscreen detection.
+[target.'cfg(target_os = "macos")'.dependencies]
+tray-icon = { version = "0.28.0", default-features = false }
+muda = { version = "0.22.3", default-features = false }
+global-hotkey = "0.11.0"
+objc2 = "0.6.5"
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSArray",
+    "NSDictionary",
+    "NSGeometry",
+    "NSObject",
+    "NSString",
+    "NSValue",
+] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSApplication",
+    "NSColor",
+    "NSEvent",
+    "NSResponder",
+    "NSScreen",
+    "NSView",
+    "NSWindow",
+] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "CFArray",
+    "CFCGTypes",
+    "CFDictionary",
+    "CFNumber",
+    "CFString",
+] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "objc2",
+    "CGColorSpace",
+    "CGDataProvider",
+    "CGImage",
+    "CGWindow",
+] }
+objc2-quartz-core = { version = "0.3.2", default-features = false, features = [
+    "CALayer",
+    "CATransaction",
+    "objc2-core-foundation",
+    "objc2-core-graphics",
+] }
+
+# Linux: X11 overlay via pure-Rust x11rb, StatusNotifierItem tray (ksni,
+# no GTK/AppIndicator system libraries needed) and X11 global hotkeys.
+[target.'cfg(target_os = "linux")'.dependencies]
+tray-icon = { version = "0.28.0", default-features = false, features = ["ksni"] }
+muda = { version = "0.22.3", default-features = false }
+global-hotkey = "0.11.0"
+x11rb = { version = "0.13.2", default-features = false, features = ["shape"] }
+
+# Local wall-clock time for Unix targets (evening fireflies).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.192"
+
 [package.metadata.deb]
 maintainer = "akrmz"
 copyright = "2026, akrmz"
 license-file = "LICENSE"
 extended-description = """PawsOnScreen is a tiny native desktop-pet world written in pure Rust.
-Cats and dogs roam the taskbar, chase critters, nap and play on your desktop.
-This Linux build is a preview: pets animate, but Windows-only overlay features
-(click-through, tray, hotkeys and cursor tracking) are not available."""
+Cats and dogs roam your desktop, chase critters, nap and play.
+On Linux the transparent overlay, click-through, cursor tracking, window
+perching, tray menu and global hotkeys work on X11 and on Wayland sessions
+through XWayland. A pure Wayland session falls back to an opaque window."""
 depends = "$auto"
 recommends = "libx11-6, libxcb1, libxkbcommon0, libwayland-client0"
 section = "games"

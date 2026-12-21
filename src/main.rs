@@ -1,8 +1,9 @@
 //! PawsOnScreen entry point.
 //!
 //! Wires the OS-agnostic simulation/renderer to the native overlay:
-//! * a borderless, always-on-top, colour-keyed layered window covering the
-//!   primary monitor (`WS_EX_NOACTIVATE`, never steals focus);
+//! * a borderless, always-on-top, transparent window covering the primary
+//!   monitor that never steals focus (Windows layered window, X11 ARGB/XShape
+//!   window, or macOS non-opaque layer-backed window);
 //! * a fixed-timestep simulation (60 Hz) rendered at 30 FPS, dropping to
 //!   10 FPS when everyone is asleep and 0 FPS while hidden or when a
 //!   fullscreen app is in the foreground;
@@ -12,20 +13,15 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use winit::application::ApplicationHandler;
-use winit::dpi::PhysicalSize;
+use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::window::{Window, WindowId, WindowLevel};
 
-#[cfg(windows)]
-use winit::platform::windows::WindowAttributesExtWindows;
-#[cfg(windows)]
-use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 #[cfg(not(windows))]
 use winit::event::ElementState;
 #[cfg(not(windows))]
@@ -33,7 +29,8 @@ use winit::keyboard::{Key, NamedKey};
 
 use paws_on_screen::config::{self, Config};
 use paws_on_screen::math::{Rect, Vec2};
-use paws_on_screen::platform::{Overlay, ScreenMetrics, SingleInstanceGuard};
+use paws_on_screen::platform::{overlay_for, Overlay, ScreenMetrics, SingleInstanceGuard};
+use paws_on_screen::present::Presenter;
 use paws_on_screen::render::{merge_damage, Renderer};
 use paws_on_screen::sim::{CursorInput, Perch, World, FIXED_DT};
 use paws_on_screen::tray::{Tray, TrayAction, TrayEvent};
@@ -66,10 +63,7 @@ struct Running {
     /// Kept alive for the lifetime of the overlay.
     _window: Arc<Window>,
     overlay: Overlay,
-    // Kept alive for the lifetime of the surface.
-    _context: softbuffer::Context<Arc<Window>>,
-    surface: softbuffer::Surface<Arc<Window>, Arc<Window>>,
-    surface_size: (u32, u32),
+    presenter: Presenter,
     renderer: Renderer,
     world: World,
     accumulator: f32,
@@ -147,7 +141,6 @@ impl Running {
         self.renderer.resize(w, h);
         self.world
             .resize(metrics.width as f32, metrics.height as f32, metrics.floor_y as f32);
-        self.surface_size = (0, 0);
         self.last_dirty.clear();
         self.last_dirty.push(self.full_screen_rect());
         self.world.set_perches(Vec::new());
@@ -191,78 +184,20 @@ impl Running {
         )
     }
 
-    /// Copy the changed regions into the softbuffer surface and present them.
+    /// Hand the changed regions to the platform presenter.
     ///
     /// Only the small boxes around moving sprites (merged where they touch)
-    /// are blitted, so a layered window covering the whole desktop stays cheap
+    /// are blitted, so an overlay covering the whole desktop stays cheap
     /// even with several pets roaming independently. A resize forces one
     /// full-frame present.
     fn present(&mut self, damage: &[Rect]) {
-        let (Some(w), Some(h)) = (
-            NonZeroU32::new(self.renderer.width()),
-            NonZeroU32::new(self.renderer.height()),
-        ) else {
-            return;
-        };
-        let (w_px, h_px) = (w.get(), h.get());
-        let resized = self.surface_size != (w_px, h_px);
-        if resized {
-            if self.surface.resize(w, h).is_err() {
-                return;
-            }
-            self.surface_size = (w_px, h_px);
-        }
-
-        let full = Rect::new(0, 0, w_px as i32, h_px as i32);
-        let regions: Vec<Rect> = if resized {
-            vec![full]
-        } else {
-            damage
-                .iter()
-                .filter_map(|r| r.clamp_to_screen(w_px as i32, h_px as i32))
-                .collect()
-        };
-        if regions.is_empty() {
+        let w = self.renderer.width();
+        let h = self.renderer.height();
+        if w == 0 || h == 0 {
             return;
         }
-
-        let Ok(mut buffer) = self.surface.buffer_mut() else {
-            // Transient failures (e.g. the window is minimised/hidden) just skip a frame.
-            return;
-        };
-        let stride = w_px as usize;
-        let frame = self.renderer.frame();
-        for region in &regions {
-            for y in region.y..region.bottom() {
-                let start = y as usize * stride + region.x as usize;
-                let end = start + region.w as usize;
-                if end <= frame.len() && end <= buffer.len() {
-                    buffer[start..end].copy_from_slice(&frame[start..end]);
-                }
-            }
-        }
-        if regions.len() == 1 && regions[0] == full {
-            let _ = buffer.present();
-        } else {
-            let mut rects: Vec<softbuffer::Rect> = Vec::with_capacity(regions.len());
-            for region in &regions {
-                let (Ok(rw), Ok(rh)) = (u32::try_from(region.w), u32::try_from(region.h)) else {
-                    continue;
-                };
-                let (Some(rw), Some(rh)) = (NonZeroU32::new(rw), NonZeroU32::new(rh)) else {
-                    continue;
-                };
-                rects.push(softbuffer::Rect {
-                    x: region.x as u32,
-                    y: region.y as u32,
-                    width: rw,
-                    height: rh,
-                });
-            }
-            if !rects.is_empty() {
-                let _ = buffer.present_with_damage(&rects);
-            }
-        }
+        self.presenter
+            .present(self.renderer.frame(), w, h, damage);
     }
 }
 
@@ -491,9 +426,30 @@ impl App {
             .with_window_level(WindowLevel::AlwaysOnTop)
             .with_visible(true)
             .with_active(false)
-            .with_inner_size(monitor_size);
+            .with_inner_size(monitor_size)
+            .with_position(PhysicalPosition::new(0i32, 0i32));
         #[cfg(windows)]
-        let attrs = attrs.with_skip_taskbar(true);
+        let attrs = {
+            use winit::platform::windows::WindowAttributesExtWindows;
+            attrs.with_skip_taskbar(true)
+        };
+        #[cfg(target_os = "linux")]
+        let attrs = {
+            use winit::platform::x11::{WindowAttributesExtX11, WindowType};
+            // A Utility window: no taskbar entry, no focus stealing, no
+            // decorations; always-on-top comes from WindowLevel::AlwaysOnTop.
+            attrs
+                .with_name("paws-on-screen", "paws-on-screen")
+                .with_x11_window_type(vec![WindowType::Utility])
+        };
+        #[cfg(target_os = "macos")]
+        let attrs = {
+            use winit::platform::macos::WindowAttributesExtMacOS;
+            attrs
+                .with_has_shadow(false)
+                .with_accepts_first_mouse(false)
+                .with_movable_by_window_background(false)
+        };
 
         let window = match event_loop.create_window(attrs) {
             Ok(window) => Arc::new(window),
@@ -504,47 +460,20 @@ impl App {
             }
         };
 
-        #[cfg(windows)]
-        let hwnd_raw = match window.window_handle() {
-            Ok(handle) => match handle.as_raw() {
-                RawWindowHandle::Win32(win32) => win32.hwnd.get(),
-                _ => 0,
-            },
+        let mut overlay = match overlay_for(&window) {
+            Ok(overlay) => overlay,
             Err(err) => {
-                eprintln!("PawsOnScreen: could not read the native window handle: {err}");
-                0
-            }
-        };
-        #[cfg(not(windows))]
-        let hwnd_raw = 0isize;
-
-        let mut overlay = Overlay::new(hwnd_raw);
-        #[cfg(not(windows))]
-        {
-            // The Windows overlay reads the real monitor work area itself; on
-            // other systems the fallback tracks the size of the winit window.
-            let size = window.inner_size();
-            overlay.set_screen_size(size.width as i32, size.height as i32);
-            eprintln!(
-                "PawsOnScreen: preview build for non-Windows systems - the overlay has no \
-                 click-through, tray icon, global hotkeys, cursor tracking or fullscreen \
-                 detection. Focus the window and press Esc (or Ctrl+C in the terminal) to quit."
-            );
-        }
-        let metrics = overlay.metrics();
-
-        let context = match softbuffer::Context::new(window.clone()) {
-            Ok(context) => context,
-            Err(err) => {
-                eprintln!("PawsOnScreen: could not create the software buffer context: {err}");
+                eprintln!("PawsOnScreen: could not initialise the desktop overlay: {err}");
                 event_loop.exit();
                 return;
             }
         };
-        let surface = match softbuffer::Surface::new(&context, window.clone()) {
-            Ok(surface) => surface,
+        let metrics = overlay.metrics();
+
+        let presenter = match Presenter::new(window.clone()) {
+            Ok(presenter) => presenter,
             Err(err) => {
-                eprintln!("PawsOnScreen: could not create the software buffer surface: {err}");
+                eprintln!("PawsOnScreen: could not create the drawing surface: {err}");
                 event_loop.exit();
                 return;
             }
@@ -590,9 +519,7 @@ impl App {
         self.running = Some(Running {
             _window: window,
             overlay,
-            _context: context,
-            surface,
-            surface_size: (0, 0),
+            presenter,
             renderer,
             world,
             accumulator: 0.0,
@@ -683,7 +610,47 @@ fn main() {
         return;
     };
 
-    let event_loop = match EventLoop::<UserEvent>::with_user_event().build() {
+    #[cfg(target_os = "linux")]
+    let event_loop = {
+        use winit::platform::x11::EventLoopBuilderExtX11;
+        let build = |force_x11: bool| {
+            let mut builder = EventLoop::<UserEvent>::with_user_event();
+            if force_x11 {
+                builder.with_x11();
+            }
+            builder.build()
+        };
+        // Prefer X11 (also inside a Wayland session through XWayland): the X11
+        // backend provides a 32-bit ARGB window, XShape click-through, EWMH
+        // perches and X11 global hotkeys. Pure Wayland keeps the Wayland
+        // backend, which draws through an opaque software surface instead.
+        let force_x11 = std::env::var_os("DISPLAY").is_some();
+        match build(force_x11) {
+            Ok(event_loop) => Ok(event_loop),
+            Err(err) if force_x11 => {
+                eprintln!(
+                    "PawsOnScreen: X11 backend unavailable ({err}); falling back to the default backend"
+                );
+                build(false)
+            }
+            Err(err) => Err(err),
+        }
+    };
+    #[cfg(target_os = "macos")]
+    let event_loop = {
+        use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
+        // Menu-bar accessory app: no Dock icon, no menu bar, and launching does
+        // not steal activation from the app the user is working in.
+        let mut builder = EventLoop::<UserEvent>::with_user_event();
+        builder
+            .with_activation_policy(ActivationPolicy::Accessory)
+            .with_default_menu(false)
+            .with_activate_ignoring_other_apps(false);
+        builder.build()
+    };
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let event_loop = EventLoop::<UserEvent>::with_user_event().build();
+    let event_loop = match event_loop {
         Ok(event_loop) => event_loop,
         Err(err) => {
             eprintln!("PawsOnScreen: failed to start the event loop: {err}");

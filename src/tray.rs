@@ -2,9 +2,10 @@
 //!
 //! [`TrayAction`] and [`TrayEvent`] are OS-agnostic so the application loop can
 //! route menu clicks and hotkey presses identically. The native plumbing lives
-//! in the platform submodule: on Windows it uses `tray-icon` + `muda` for the
-//! notification-area icon and menu, and `global-hotkey` for the shortcuts. On
-//! other targets a no-op [`Tray`] keeps the crate compiling for headless tests.
+//! in the platform submodule: on Windows, macOS and Linux it uses `tray-icon`
+//! and `muda` for the tray icon and menu, and `global-hotkey` for the
+//! shortcuts. On other targets a no-op [`Tray`] keeps the crate compiling for
+//! headless tests.
 
 use crate::config::{Config, HotkeyBinding, MAX_PETS_PER_SPECIES, MAX_SCALE, MIN_SCALE};
 
@@ -109,14 +110,14 @@ pub fn hotkey_bindings(config: &Config) -> [(HotkeyBinding, TrayAction); 3] {
     ]
 }
 
-#[cfg(windows)]
-mod windows;
-#[cfg(windows)]
-pub use windows::Tray;
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+mod desktop;
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+pub use desktop::Tray;
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 mod fallback;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 pub use fallback::Tray;
 
 #[cfg(test)]

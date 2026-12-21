@@ -10,10 +10,51 @@ mod windows;
 #[cfg(windows)]
 pub use windows::{Overlay, SingleInstanceGuard};
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+mod unix;
+#[cfg(target_os = "linux")]
+mod x11;
+#[cfg(target_os = "linux")]
+pub use x11::{Overlay, SingleInstanceGuard};
+
+#[cfg(target_os = "macos")]
+mod unix;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::{Overlay, SingleInstanceGuard};
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 mod fallback;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub use fallback::{Overlay, SingleInstanceGuard};
+
+/// Build the overlay around a freshly created winit window. The Windows
+/// implementation works on the raw `HWND`; the X11 and macOS implementations
+/// wrap the window's native handle and screen metrics.
+pub fn overlay_for(
+    window: &std::sync::Arc<winit::window::Window>,
+) -> Result<Overlay, String> {
+    #[cfg(windows)]
+    {
+        use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        let hwnd_raw = match window.window_handle() {
+            Ok(handle) => match handle.as_raw() {
+                RawWindowHandle::Win32(win32) => win32.hwnd.get(),
+                _ => 0,
+            },
+            Err(err) => {
+                eprintln!("PawsOnScreen: could not read the native window handle: {err}");
+                0
+            }
+        };
+        Ok(Overlay::new(hwnd_raw))
+    }
+    #[cfg(not(windows))]
+    {
+        Overlay::new(window)
+    }
+}
 
 /// Primary-monitor metrics in physical pixels. `origin_x/origin_y` are virtual
 /// screen coordinates of the overlay's top-left corner; all simulation and

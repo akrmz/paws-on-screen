@@ -173,6 +173,8 @@ jobs:
               <string>0.0.0</string>
               <key>LSMinimumSystemVersion</key>
               <string>11.0</string>
+              <key>LSUIElement</key>
+              <true/>
               <key>LSApplicationCategoryType</key>
               <string>public.app-category.entertainment</string>
               <key>NSHighResolutionCapable</key>
@@ -287,20 +289,27 @@ jobs:
             | --- | --- | --- |
             | **Windows 10/11 (x86_64)** | `PawsOnScreen-<ver>-windows-x86_64.exe` | Installer (per-user, no admin needed). Full feature set. |
             | **Windows (portable)** | `PawsOnScreen-<ver>-windows-x86_64.zip` | Unzip and run `paws-on-screen.exe`. |
-            | **macOS Apple Silicon** | `PawsOnScreen-<ver>-macos-arm64.dmg` / `.tar.gz` | M1/M2/M3/M4. Preview build. |
-            | **macOS Intel** | `PawsOnScreen-<ver>-macos-x86_64.dmg` / `.tar.gz` | Preview build. |
-            | **Linux x86_64** | `PawsOnScreen-<ver>-linux-x86_64.deb` / `.tar.gz` | Debian/Ubuntu `.deb`, or unpack the tarball. Preview build. |
+            | **macOS Apple Silicon** | `PawsOnScreen-<ver>-macos-arm64.dmg` / `.tar.gz` | M1/M2/M3/M4. Menu-bar app, transparent click-through overlay. |
+            | **macOS Intel** | `PawsOnScreen-<ver>-macos-x86_64.dmg` / `.tar.gz` | Menu-bar app, transparent click-through overlay. |
+            | **Linux x86_64** | `PawsOnScreen-<ver>-linux-x86_64.deb` / `.tar.gz` | Debian/Ubuntu `.deb`, or unpack the tarball. Transparent overlay on X11 and Wayland sessions with XWayland. |
 
             ### First-launch notes
             - **macOS**: the app is ad-hoc signed (not notarized). If Gatekeeper blocks it,
               right-click the app and choose **Open**, or run
               `xattr -dr com.apple.quarantine /Applications/PawsOnScreen.app`.
+              It runs as a menu-bar accessory (no Dock icon); use the tabby icon in the menu
+              bar to open the menu or quit.
             - **Linux**: `sudo apt install ./PawsOnScreen-<ver>-linux-x86_64.deb` (or
-              `chmod +x paws-on-screen && ./paws-on-screen` from the tarball). Needs an
-              X11 or Wayland desktop session.
+              `chmod +x paws-on-screen && ./paws-on-screen` from the tarball). The overlay is
+              transparent and click-through on X11 and on Wayland sessions that provide
+              XWayland (the default on GNOME, KDE, Xfce, Cinnamon, MATE and most other
+              desktops). A pure Wayland session with no XWayland runs as a plain window.
+              The tray icon needs a StatusNotifierItem host (KDE, Xfce, Cinnamon, MATE, or
+              the AppIndicator extension on GNOME). If your desktop has no tray, quit with
+              `Ctrl+Alt+P` to hide and kill the process, or run it from a terminal.
             - **Windows**: the installer is not code-signed, so SmartScreen may show
               "Windows protected your PC" - click **More info -> Run anyway**.
 
-            macOS and Linux builds are previews: the pets roam, nap and play, but the
-            Windows-only click-through overlay, tray menu, hotkeys and cursor tracking are
-            not available.
+            All three platforms support the transparent click-through overlay, cursor
+            tracking (petting, dragging, laser), window perching, fullscreen auto-pause,
+            tray icon/menu and global hotkeys.
