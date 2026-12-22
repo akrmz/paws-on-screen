@@ -12,7 +12,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use winit::application::ApplicationHandler;
-use winit::dpi::{PhysicalPosition, PhysicalSize};
+#[cfg(not(target_os = "linux"))]
+use winit::dpi::PhysicalPosition;
+use winit::dpi::PhysicalSize;
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{Key, NamedKey};
@@ -86,6 +88,14 @@ struct Running {
     /// is unavailable) so petting, clicking, dragging, Quick Menu & ball carry work.
     #[cfg(target_os = "linux")]
     fallback_cursor: paws_on_screen::platform::CursorSample,
+    /// Integer HiDPI upscaler: the world renders at logical resolution and is
+    /// blown up to physical pixels right before presenting (Linux only).
+    #[cfg(target_os = "linux")]
+    upscaler: paws_on_screen::present::upscale::Upscaler,
+    /// Last applied Linux `ui_scale` so scale transitions always trigger a redraw
+    /// even if the logical dimensions remain unchanged.
+    #[cfg(target_os = "linux")]
+    applied_ui_scale: i32,
 }
 
 impl Running {
@@ -140,11 +150,20 @@ impl Running {
     fn apply_metrics(&mut self, metrics: ScreenMetrics) {
         let w = metrics.width.max(1) as u32;
         let h = metrics.height.max(1) as u32;
+        #[cfg(target_os = "linux")]
+        let scale_changed = self.applied_ui_scale != self.overlay.ui_scale();
+        #[cfg(not(target_os = "linux"))]
+        let scale_changed = false;
         let same_world = (self.world.width - metrics.width as f32).abs() < 0.5
             && (self.world.height - metrics.height as f32).abs() < 0.5
             && (self.world.floor_y - metrics.floor_y as f32).abs() < 0.5;
-        if self.renderer.width() == w && self.renderer.height() == h && same_world {
+        if !scale_changed && self.renderer.width() == w && self.renderer.height() == h && same_world
+        {
             return;
+        }
+        #[cfg(target_os = "linux")]
+        {
+            self.applied_ui_scale = self.overlay.ui_scale();
         }
         self.renderer.resize(w, h);
         self.world.resize(
@@ -152,9 +171,13 @@ impl Running {
             metrics.height as f32,
             metrics.floor_y as f32,
         );
-        self.window
-            .set_outer_position(PhysicalPosition::new(metrics.origin_x, metrics.origin_y));
-        let _ = self.window.request_inner_size(PhysicalSize::new(w, h));
+        #[cfg(not(target_os = "linux"))]
+        {
+            self.window
+                .set_outer_position(PhysicalPosition::new(metrics.origin_x, metrics.origin_y));
+            let _ = self.window.request_inner_size(PhysicalSize::new(w, h));
+        }
+        self.last_frame_sig = 0;
         self.last_dirty.clear();
         self.last_dirty.push(self.full_screen_rect());
         self.world.set_perches(Vec::new());
@@ -389,6 +412,11 @@ impl App {
                     run.user_paused = false;
                     run.world.set_focus_mode(self.config.focus_mode);
                     run.world.set_scale(self.config.scale);
+                    #[cfg(target_os = "linux")]
+                    {
+                        let m = run.overlay.set_ui_scale_preference(self.config.ui_scale);
+                        run.apply_metrics(m);
+                    }
                     run.world.show_speech_bubbles = self.config.show_speech_bubbles;
                     run.world
                         .sync_population(self.config.cats, self.config.dogs);
@@ -722,15 +750,17 @@ impl App {
                 run.overlay.set_input_regions(&rects);
             } else {
                 // Wayland `wl_surface::set_input_region` uses surface-local
-                // logical coordinates, so divide by `scale_factor` on HiDPI
-                // displays (e.g. WSLg at 125%/150%/200% Windows scaling).
+                // logical coordinates. Our rects are in simulation space
+                // (`physical / ui_scale`), so multiply by `ui_scale / scale_factor`
+                // (e.g. Hyprland/GNOME at 200%, WSLg at 125%/150%).
                 let sf = run.window.scale_factor().max(1.0);
-                if (sf - 1.0).abs() > 0.01 {
+                let k = run.overlay.ui_scale().max(1) as f64 / sf;
+                if (k - 1.0).abs() > 0.01 {
                     for r in &mut rects {
-                        let x0 = (r.x as f64 / sf).floor() as i32;
-                        let y0 = (r.y as f64 / sf).floor() as i32;
-                        let x1 = (r.right() as f64 / sf).ceil() as i32;
-                        let y1 = (r.bottom() as f64 / sf).ceil() as i32;
+                        let x0 = (r.x as f64 * k).floor() as i32;
+                        let y0 = (r.y as f64 * k).floor() as i32;
+                        let x1 = (r.right() as f64 * k).ceil() as i32;
+                        let y1 = (r.bottom() as f64 * k).ceil() as i32;
                         *r = Rect::new(x0, y0, (x1 - x0).max(1), (y1 - y0).max(1));
                     }
                 }
@@ -803,6 +833,31 @@ impl App {
             let sig = damage_signature(run.renderer.frame(), run.renderer.width(), &damage);
             if sig != run.last_frame_sig {
                 run.last_frame_sig = sig;
+                #[cfg(target_os = "linux")]
+                {
+                    let s = run.overlay.ui_scale();
+                    if s > 1 {
+                        let phys = run.overlay.physical_metrics();
+                        let (buf, w, h, regions) = run.upscaler.upscale(
+                            run.renderer.frame(),
+                            run.renderer.width(),
+                            run.renderer.height(),
+                            &damage,
+                            s as u32,
+                            phys.width.max(1) as u32,
+                            phys.height.max(1) as u32,
+                        );
+                        run.presenter.present(buf, w, h, regions);
+                    } else {
+                        run.presenter.present(
+                            run.renderer.frame(),
+                            run.renderer.width(),
+                            run.renderer.height(),
+                            &damage,
+                        );
+                    }
+                }
+                #[cfg(not(target_os = "linux"))]
                 run.presenter.present(
                     run.renderer.frame(),
                     run.renderer.width(),
@@ -828,8 +883,20 @@ impl App {
     }
 
     fn init_running(&mut self, event_loop: &ActiveEventLoop) {
-        let monitor_size = event_loop
+        let monitor = event_loop
             .primary_monitor()
+            .or_else(|| event_loop.available_monitors().next());
+        #[cfg(target_os = "linux")]
+        let monitor_size: winit::dpi::Size = monitor
+            .as_ref()
+            .map(|m| {
+                let sf = m.scale_factor().max(1.0);
+                winit::dpi::Size::Logical(m.size().to_logical::<f64>(sf))
+            })
+            .unwrap_or_else(|| winit::dpi::Size::Physical(PhysicalSize::new(1280, 720)));
+        #[cfg(not(target_os = "linux"))]
+        let monitor_size = monitor
+            .as_ref()
             .map(|m| m.size())
             .unwrap_or(PhysicalSize::new(1280, 720));
 
@@ -842,7 +909,10 @@ impl App {
             // background!). Windows uses `WS_EX_LAYERED` + `LWA_COLORKEY`
             // exclusively instead. Linux & macOS keep `with_transparent(true)`.
             .with_transparent(!cfg!(windows))
-            .with_resizable(false)
+            // Keep Windows and macOS fixed full-screen overlays; on Linux
+            // (Wayland/X11 tiling & floating WMs) allow resizing so the WM
+            // and user can adjust the overlay window freely.
+            .with_resizable(cfg!(target_os = "linux"))
             .with_window_level(WindowLevel::AlwaysOnTop)
             .with_visible(true)
             .with_active(false)
@@ -854,8 +924,11 @@ impl App {
         };
         #[cfg(target_os = "linux")]
         let attrs = {
+            use winit::platform::wayland::WindowAttributesExtWayland;
             use winit::platform::x11::{WindowAttributesExtX11, WindowType};
-            attrs
+            let attrs =
+                WindowAttributesExtWayland::with_name(attrs, "paws-on-screen", "paws-on-screen");
+            WindowAttributesExtX11::with_name(attrs, "paws-on-screen", "paws-on-screen")
                 .with_x11_window_type(vec![WindowType::Utility])
                 .with_override_redirect(false)
         };
@@ -877,6 +950,21 @@ impl App {
                 return;
             }
         };
+        #[cfg(target_os = "linux")]
+        {
+            overlay.set_ui_scale_preference(self.config.ui_scale);
+            let phys = overlay.physical_metrics();
+            let log = overlay.metrics();
+            eprintln!(
+                "PawsOnScreen: Linux HiDPI ui_scale={}x (winit_scale={:.2}, phys={}x{}, logical={}x{})",
+                overlay.ui_scale(),
+                window.scale_factor(),
+                phys.width,
+                phys.height,
+                log.width,
+                log.height,
+            );
+        }
 
         let presenter = match Presenter::new(window.clone()) {
             Ok(presenter) => presenter,
@@ -888,11 +976,14 @@ impl App {
         };
 
         let metrics = overlay.metrics();
-        window.set_outer_position(PhysicalPosition::new(metrics.origin_x, metrics.origin_y));
-        let _ = window.request_inner_size(PhysicalSize::new(
-            metrics.width.max(1) as u32,
-            metrics.height.max(1) as u32,
-        ));
+        #[cfg(not(target_os = "linux"))]
+        {
+            window.set_outer_position(PhysicalPosition::new(metrics.origin_x, metrics.origin_y));
+            let _ = window.request_inner_size(PhysicalSize::new(
+                metrics.width.max(1) as u32,
+                metrics.height.max(1) as u32,
+            ));
+        }
 
         let hour = Overlay::local_hour();
         let evening = !(5..18).contains(&hour);
@@ -934,6 +1025,8 @@ impl App {
             self.tray = Tray::new(&self.config, notify);
         }
 
+        #[cfg(target_os = "linux")]
+        let initial_ui_scale = overlay.ui_scale();
         let now = Instant::now();
         self.running = Some(Running {
             window,
@@ -964,6 +1057,10 @@ impl App {
             input_regions_scratch: Vec::with_capacity(24),
             #[cfg(target_os = "linux")]
             fallback_cursor: paws_on_screen::platform::CursorSample::none(),
+            #[cfg(target_os = "linux")]
+            upscaler: paws_on_screen::present::upscale::Upscaler::new(),
+            #[cfg(target_os = "linux")]
+            applied_ui_scale: initial_ui_scale,
         });
         self.sync_tray();
     }
@@ -1015,8 +1112,10 @@ impl ApplicationHandler<UserEvent> for App {
             WindowEvent::CursorMoved { position, .. } => {
                 if let Some(run) = self.running.as_mut() {
                     let m = run.overlay.metrics();
-                    let lx = position.x.round() as i32;
-                    let ly = position.y.round() as i32;
+                    // winit reports physical pixels; convert to simulation space.
+                    let s = run.overlay.ui_scale().max(1) as f64;
+                    let lx = (position.x / s).floor() as i32;
+                    let ly = (position.y / s).floor() as i32;
                     run.fallback_cursor.local_x = lx;
                     run.fallback_cursor.local_y = ly;
                     run.fallback_cursor.global_x = m.origin_x + lx;
@@ -1077,7 +1176,22 @@ impl ApplicationHandler<UserEvent> for App {
             }
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                 if let Some(run) = self.running.as_mut() {
+                    #[cfg(target_os = "linux")]
+                    let prev_scale = run.overlay.ui_scale();
                     let metrics = run.overlay.refresh_metrics();
+                    #[cfg(target_os = "linux")]
+                    if self.debug_input && run.overlay.ui_scale() != prev_scale {
+                        let phys = run.overlay.physical_metrics();
+                        eprintln!(
+                            "[debug-input] scale changed: ui_scale={}x (winit_scale={:.2}, phys={}x{}, logical={}x{})",
+                            run.overlay.ui_scale(),
+                            run.window.scale_factor(),
+                            phys.width,
+                            phys.height,
+                            metrics.width,
+                            metrics.height,
+                        );
+                    }
                     run.apply_metrics(metrics);
                 }
             }
@@ -1140,6 +1254,7 @@ fn apply_cli_args(cfg: &mut Config, debug_input: &mut bool) -> bool {
                        --cats <0-12>        Override cat count for this session\n\
                        --dogs <0-12>        Override dog count for this session\n\
                        --scale <1-3>        Override pixel-art scale\n\
+                       --ui-scale <0-4>     Linux HiDPI multiplier (0 = auto)\n\
                        --speed <50-200>     Override speed percent (100 = normal)\n\
                        --hidden             Start hidden in the tray\n\
                        --debug-input        Log backend/input diagnostics on clicks\n\
@@ -1179,6 +1294,11 @@ fn apply_cli_args(cfg: &mut Config, debug_input: &mut bool) -> bool {
             "--speed" => {
                 if let Some(v) = args.next().and_then(|s| s.parse::<u16>().ok()) {
                     cfg.speed_percent = v.clamp(50, 200);
+                }
+            }
+            "--ui-scale" => {
+                if let Some(v) = args.next().and_then(|s| s.parse::<u8>().ok()) {
+                    cfg.ui_scale = v.min(config::MAX_UI_SCALE);
                 }
             }
             _ => {}

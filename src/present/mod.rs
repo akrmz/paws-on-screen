@@ -30,6 +30,8 @@ pub(crate) mod x11;
 #[cfg(target_os = "macos")]
 mod macos;
 
+pub mod upscale;
+
 /// Owns the platform-specific drawing surface of the overlay window.
 pub enum Presenter {
     #[cfg(any(windows, all(unix, not(target_os = "macos"))))]

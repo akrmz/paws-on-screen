@@ -208,6 +208,7 @@ show_speech_bubbles = true     # comic speech bubbles when pets react or chat
 speed_percent = 100            # 50 (Calm), 100 (Normal), 150 (Lively), 200 (Wild)
 total_throws = 0               # lifetime balls thrown (shown in About tab)
 total_pats = 0                 # lifetime pets/double-clicks (shown in About tab)
+ui_scale = 0                   # Linux HiDPI multiplier: 0 = auto, 1-4 = forced (ignored on Windows/macOS)
 
 [hotkeys]
 toggle_visible = "Ctrl+Alt+P"
@@ -233,7 +234,9 @@ cargo build --release
 | **macOS**                | `./target/release/paws-on-screen`     | `cargo install --path . --locked` (cross-target: `rustup target add aarch64-apple-darwin x86_64-apple-darwin`)                             |
 | **Linux**                | `./target/release/paws-on-screen`     | `cargo install --path . --locked` (or `.deb`: `cargo install cargo-deb && cargo deb --locked`)                                             |
 
-CLI flags: `--cats <0-12>`, `--dogs <0-12>`, `--scale <1-3>`, `--speed <50-200>`, `--hidden`, `--debug-input`, `--reset-config`, `--version`, `--help`.
+CLI flags: `--cats <0-12>`, `--dogs <0-12>`, `--scale <1-3>`, `--speed <50-200>`, `--ui-scale <0-4>` (Linux only), `--hidden`, `--debug-input`, `--reset-config`, `--version`, `--help`.
+
+**Linux HiDPI & backend notes:** The overlay automatically detects your Wayland/X11 HiDPI scale (override anytime with `PAWS_UI_SCALE=2`, `--ui-scale 2`, or `ui_scale = 2` in `config.toml`), and the window is resizable under Linux WMs. To force X11/XWayland on a Wayland session, unset `WAYLAND_DISPLAY` (`WAYLAND_DISPLAY="" paws-on-screen`).
 
 ## Architecture & Verification
 

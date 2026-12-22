@@ -136,7 +136,12 @@ impl X11Inner {
 pub struct Overlay {
     x11: Option<X11Inner>,
     winit_window: Arc<Window>,
+    /// Physical-pixel metrics (window size, origin, floor).
     metrics: ScreenMetrics,
+    /// Integer HiDPI factor: simulation & renderer run at `physical / ui_scale`.
+    ui_scale: i32,
+    /// User preference (`0` = auto-detect, `1..=4` = forced).
+    requested_scale: u8,
     click_through: bool,
     visible: bool,
     input_rects_scratch: Vec<xproto::Rectangle>,
@@ -160,6 +165,8 @@ impl Overlay {
                 height,
                 floor_y: height,
             },
+            ui_scale: 1,
+            requested_scale: 0,
             click_through: true,
             visible: true,
             input_rects_scratch: Vec::with_capacity(24),
@@ -184,12 +191,49 @@ impl Overlay {
         Ok(overlay)
     }
 
+    /// Logical metrics used by the simulation, renderer and Quick Menu.
+    /// `origin_x`/`origin_y` remain in physical virtual-screen coordinates.
     pub fn metrics(&self) -> ScreenMetrics {
+        self.logical_metrics()
+    }
+
+    /// Physical metrics of the overlay window.
+    pub fn physical_metrics(&self) -> ScreenMetrics {
         self.metrics
+    }
+
+    /// Active integer HiDPI scale factor (`1` on standard-DPI screens).
+    pub fn ui_scale(&self) -> i32 {
+        self.ui_scale
+    }
+
+    /// Apply the user's `ui_scale` preference (`0` = auto) and refresh metrics.
+    pub fn set_ui_scale_preference(&mut self, requested: u8) -> ScreenMetrics {
+        self.requested_scale = requested;
+        self.refresh_metrics()
+    }
+
+    fn logical_metrics(&self) -> ScreenMetrics {
+        let s = self.ui_scale.max(1);
+        let m = self.metrics;
+        let height = (m.height / s).max(1);
+        ScreenMetrics {
+            origin_x: m.origin_x,
+            origin_y: m.origin_y,
+            width: (m.width / s).max(1),
+            height,
+            floor_y: (m.floor_y / s).clamp(1, height),
+        }
     }
 
     /// Re-read the window origin, size, `_NET_WORKAREA` and bottom dock panels.
     pub fn refresh_metrics(&mut self) -> ScreenMetrics {
+        self.ui_scale = crate::present::upscale::resolve_ui_scale(
+            self.requested_scale,
+            std::env::var("PAWS_UI_SCALE").ok().as_deref(),
+            std::env::var("GDK_SCALE").ok().as_deref(),
+            self.winit_window.scale_factor(),
+        );
         let size = self.winit_window.inner_size();
         let width = size.width.max(1) as i32;
         let height = size.height.max(1) as i32;
@@ -237,7 +281,7 @@ impl Overlay {
             height,
             floor_y: floor_y.clamp(1, height),
         };
-        self.metrics
+        self.logical_metrics()
     }
 
     /// Whether this Linux overlay has global X11 pointer polling (`QueryPointer`).
@@ -255,7 +299,8 @@ impl Overlay {
         let Some(x11) = &self.x11 else {
             return;
         };
-        let mut sig: u64 = 0xcbf2_9ce4_8422_2325;
+        let s = self.ui_scale.max(1);
+        let mut sig: u64 = 0xcbf2_9ce4_8422_2325 ^ (s as u64);
         for r in rects {
             for v in [r.x, r.y, r.w, r.h] {
                 sig = (sig ^ v as u64).wrapping_mul(0x0000_0100_0000_01b3);
@@ -272,6 +317,8 @@ impl Overlay {
         let (mw, mh) = (self.metrics.width.max(1), self.metrics.height.max(1));
         self.input_rects_scratch.clear();
         for r in rects {
+            // Convert simulation (logical) rectangles to physical X11 pixels.
+            let r = crate::math::Rect::new(r.x * s, r.y * s, r.w * s, r.h * s);
             let Some(cr) = r.clamp_to_screen(mw, mh) else {
                 continue;
             };
@@ -397,6 +444,8 @@ impl Overlay {
         let gy = reply.root_y as i32;
         let left_down = reply.mask.contains(KeyButMask::BUTTON1);
         let (lx, ly) = self.metrics.to_local(gx, gy);
+        let s = self.ui_scale.max(1);
+        let (lx, ly) = (lx.div_euclid(s), ly.div_euclid(s));
         let right_down = reply.mask.contains(xproto::KeyButMask::BUTTON3);
         let inside = reply.same_screen && self.metrics.contains_global(gx, gy);
         CursorSample {
@@ -472,12 +521,15 @@ impl Overlay {
             if x <= 2 && y <= 2 && x + width >= m.width - 2 && y + height >= m.height - 2 {
                 continue;
             }
+            // Report logical coordinates relative to the physical origin so
+            // `w.x - origin_x` lands in simulation space.
+            let s = self.ui_scale.max(1);
             out.push(WindowRect {
                 hwnd: w as u64,
-                x,
-                y,
-                width,
-                height,
+                x: m.origin_x + (x - m.origin_x).div_euclid(s),
+                y: m.origin_y + (y - m.origin_y).div_euclid(s),
+                width: width / s,
+                height: height / s,
             });
         }
         out

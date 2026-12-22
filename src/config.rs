@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 pub const MAX_PETS_PER_SPECIES: u8 = 12;
 pub const MIN_SCALE: u8 = 1;
 pub const MAX_SCALE: u8 = 3;
+/// Largest Linux HiDPI `ui_scale` (`0` = auto).
+pub const MAX_UI_SCALE: u8 = 4;
 /// Hard ceiling on config file size read from disk (prevents OOM/hang on bad files).
 pub const MAX_CONFIG_BYTES: u64 = 64 * 1024;
 /// Supported simulation speed presets (percent: 50%, 100%, 150%, 200%).
@@ -177,6 +179,10 @@ pub struct Config {
     pub total_throws: u32,
     /// Lifetime times pets were petted/double-clicked persisted in config.toml.
     pub total_pats: u32,
+    /// Linux-only HiDPI multiplier for the whole overlay (pets, icons, menu, text):
+    /// `0` = auto-detect from compositor / Xft / XRandR scale, `1..=4` = forced.
+    /// Ignored on Windows and macOS, which handle DPI natively.
+    pub ui_scale: u8,
     pub hotkeys: HotkeyConfig,
 }
 
@@ -195,6 +201,7 @@ impl Default for Config {
             speed_percent: 100,
             total_throws: 0,
             total_pats: 0,
+            ui_scale: 0,
             hotkeys: HotkeyConfig::default(),
         }
     }
@@ -207,6 +214,7 @@ impl Config {
         self.dogs = self.dogs.min(MAX_PETS_PER_SPECIES);
         self.scale = self.scale.clamp(MIN_SCALE, MAX_SCALE);
         self.speed_percent = self.speed_percent.clamp(50, 200);
+        self.ui_scale = self.ui_scale.min(MAX_UI_SCALE);
 
         if HotkeyBinding::parse(&self.hotkeys.toggle_visible).is_none() {
             self.hotkeys.toggle_visible = DEFAULT_TOGGLE_VISIBLE.to_string();
@@ -381,6 +389,7 @@ mod tests {
             speed_percent: 150,
             total_throws: 12,
             total_pats: 7,
+            ui_scale: 2,
             hotkeys: HotkeyConfig {
                 toggle_visible: "Ctrl+Shift+P".into(),
                 ..HotkeyConfig::default()
@@ -441,6 +450,7 @@ mod tests {
             speed_percent: 999,
             total_throws: 0,
             total_pats: 0,
+            ui_scale: 0,
             hotkeys: HotkeyConfig {
                 toggle_visible: "P".into(), // no modifier -> invalid
                 toggle_laser: "ctrl + alt + l".into(),
@@ -462,10 +472,12 @@ mod tests {
 
         let high = Config {
             scale: 9,
+            ui_scale: 200,
             ..Config::default()
         }
         .sanitized();
         assert_eq!(high.scale, 3);
+        assert_eq!(high.ui_scale, MAX_UI_SCALE);
     }
 
     #[test]
