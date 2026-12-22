@@ -201,7 +201,6 @@ cats = 2
 dogs = 1
 scale = 2                      # 1, 2 or 3
 focus_mode = false
-visible = true
 auto_pause_fullscreen = true   # pause & hide over fullscreen apps
 show_mood_tooltips = true      # show name, breed & mood pill on hover
 show_pet_names = true          # include cute names (Mochi, Milo, Luna, ...)

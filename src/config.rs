@@ -143,6 +143,10 @@ impl HotkeyConfig {
     }
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -154,7 +158,10 @@ pub struct Config {
     pub scale: u8,
     /// Focus mode: pets nap, no critters or zoomies.
     pub focus_mode: bool,
-    /// Whether the overlay is currently visible. Persisted so the app restarts quietly.
+    /// Whether the overlay is currently visible in this session (runtime-only;
+    /// never persisted to `config.toml`, so restarting the app always shows
+    /// pets unless `--hidden` is passed).
+    #[serde(skip, default = "default_true")]
     pub visible: bool,
     /// Automatically hide and pause pets when a fullscreen app is in the foreground.
     pub auto_pause_fullscreen: bool,
@@ -380,8 +387,29 @@ mod tests {
             },
         };
         let text = cfg.to_toml();
+        assert!(!text.lines().any(|l| l.trim_start().starts_with("visible ")));
         let parsed = Config::from_toml(&text).unwrap();
-        assert_eq!(parsed, cfg.sanitized());
+        let mut expected = cfg.sanitized();
+        expected.visible = true;
+        assert_eq!(parsed, expected);
+    }
+
+    #[test]
+    fn visible_is_not_persisted_and_legacy_false_is_ignored() {
+        let hidden = Config {
+            visible: false,
+            ..Config::default()
+        };
+        let toml = hidden.to_toml();
+        assert!(!toml.lines().any(|l| l.trim_start().starts_with("visible")));
+        let reloaded = Config::from_toml(&toml).unwrap();
+        assert!(reloaded.visible);
+
+        // Existing config.toml files written by older versions with `visible = false`
+        // must still load cleanly and start visible on restart.
+        let legacy = Config::from_toml("cats = 3\nvisible = false\n").unwrap();
+        assert_eq!(legacy.cats, 3);
+        assert!(legacy.visible);
     }
 
     #[test]
