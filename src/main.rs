@@ -277,7 +277,6 @@ impl App {
             }
             TrayAction::ToggleVisible => {
                 self.config.visible = !self.config.visible;
-                self.save_config();
                 if let Some(run) = self.running.as_mut() {
                     if self.config.visible {
                         run.fullscreen_pause = self.config.auto_pause_fullscreen
