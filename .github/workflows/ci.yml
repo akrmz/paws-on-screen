@@ -40,22 +40,17 @@ jobs:
             artifact: paws-on-screen-windows-x86_64
             run_tests: true
             upload: true
-          # macos-15 runners are Apple Silicon (arm64): run tests natively on
-          # arm64 (fast, no Rosetta) and cross-compile x86_64 from the same runner.
-          - label: macOS (x86_64)
-            os: macos-15
-            target: x86_64-apple-darwin
-            binary: target/x86_64-apple-darwin/release/paws-on-screen
-            artifact: paws-on-screen-macos-x86_64
-            run_tests: false
-            upload: true
-          - label: macOS (arm64)
+          # Single macOS job on Apple Silicon (arm64) cuts hosted macOS queue
+          # waits and CI minutes in half: test natively on arm64 and also
+          # cross-compile the x86_64 binary in the same job.
+          - label: macOS (arm64 + x86_64)
             os: macos-15
             target: aarch64-apple-darwin
             binary: target/aarch64-apple-darwin/release/paws-on-screen
             artifact: paws-on-screen-macos-arm64
             run_tests: true
             upload: true
+            build_macos_intel: true
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -127,6 +122,28 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.binary }}
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Cross-compile macOS (x86_64)
+        if: matrix.build_macos_intel
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup target add x86_64-apple-darwin
+          cargo clippy --locked --all-targets --target x86_64-apple-darwin -- -D warnings
+          cargo build --release --locked --target x86_64-apple-darwin
+          size_bytes=$(wc -c < target/x86_64-apple-darwin/release/paws-on-screen)
+          size_kb=$(awk "BEGIN { printf \"%.1f\", ${size_bytes} / 1024 }")
+          echo "### macOS (x86_64)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- \`target/x86_64-apple-darwin/release/paws-on-screen\`: **${size_kb} KB** (${size_bytes} bytes)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload macOS (x86_64) artifact
+        if: matrix.build_macos_intel
+        uses: actions/upload-artifact@v7
+        with:
+          name: paws-on-screen-macos-x86_64
+          path: target/x86_64-apple-darwin/release/paws-on-screen
           if-no-files-found: error
           retention-days: 7
 

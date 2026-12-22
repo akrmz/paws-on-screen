@@ -60,6 +60,7 @@ pub struct Upscaler {
     buf: Vec<u32>,
     width: u32,
     height: u32,
+    scale: i32,
     regions: Vec<Rect>,
 }
 
@@ -85,13 +86,19 @@ impl Upscaler {
     ) -> (&[u32], u32, u32, &[Rect]) {
         let s = scale.max(1) as i32;
         let (ow, oh) = (out_w.max(1), out_h.max(1));
-        let resized = self.width != ow || self.height != oh;
+        let resized = self.width != ow || self.height != oh || self.scale != s;
         if resized {
+            let size_changed = self.width != ow || self.height != oh;
             self.width = ow;
             self.height = oh;
-            self.buf.clear();
-            self.buf
-                .resize(ow as usize * oh as usize, TRANSPARENT_KEY_RGB);
+            self.scale = s;
+            if size_changed {
+                self.buf.clear();
+                self.buf
+                    .resize(ow as usize * oh as usize, TRANSPARENT_KEY_RGB);
+            } else {
+                self.buf.fill(TRANSPARENT_KEY_RGB);
+            }
         }
         self.regions.clear();
 
@@ -181,5 +188,25 @@ mod tests {
         assert_eq!(regs, &[Rect::new(0, 0, 2, 2)]);
         assert_eq!(&buf[0..5], &[9, 9, 2, 2, k]);
         assert_eq!(&buf[10..15], &[3, 3, 4, 4, k]);
+    }
+
+    #[test]
+    fn upscale_clears_buffer_when_scale_changes_without_resize() {
+        let k = TRANSPARENT_KEY_RGB;
+        let mut up = Upscaler::new();
+        // Fill 6x6 at 2x from a 3x3 frame.
+        let frame_2x = [7; 9];
+        let (buf, _, _, _) = up.upscale(&frame_2x, 3, 3, &[], 2, 6, 6);
+        assert!(buf.iter().all(|&p| p == 7));
+
+        // Switch to 3x on the exact same 6x6 physical window with a 1x1 lit top-left
+        // pixel in a 2x2 logical frame: stale 7s from 2x must all be wiped to key/new pixels.
+        let frame_3x = [1, 2, 3, 4];
+        let (buf, w, h, regs) = up.upscale(&frame_3x, 2, 2, &[Rect::new(0, 0, 1, 1)], 3, 6, 6);
+        assert_eq!((w, h), (6, 6));
+        assert_eq!(regs, &[Rect::new(0, 0, 6, 6)]);
+        assert_eq!(&buf[0..6], &[1, 1, 1, 2, 2, 2]);
+        assert_eq!(&buf[18..24], &[3, 3, 3, 4, 4, 4]);
+        assert!(buf.iter().all(|&p| p != 7 && p != k));
     }
 }

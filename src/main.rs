@@ -1118,8 +1118,8 @@ impl ApplicationHandler<UserEvent> for App {
                     let ly = (position.y / s).floor() as i32;
                     run.fallback_cursor.local_x = lx;
                     run.fallback_cursor.local_y = ly;
-                    run.fallback_cursor.global_x = m.origin_x + lx;
-                    run.fallback_cursor.global_y = m.origin_y + ly;
+                    run.fallback_cursor.global_x = m.origin_x + position.x.round() as i32;
+                    run.fallback_cursor.global_y = m.origin_y + position.y.round() as i32;
                     run.fallback_cursor.inside =
                         lx >= 0 && ly >= 0 && lx < m.width && ly < m.height;
                     run.next_frame = Instant::now();

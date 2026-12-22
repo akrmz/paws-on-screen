@@ -26,7 +26,7 @@
 <p align="center">
   <a href="https://github.com/akrmz/paws-on-screen/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/akrmz/paws-on-screen/ci.yml?branch=main&label=CI&logo=github" alt="CI status"></a>
   <img src="https://img.shields.io/badge/rust-1.92%2B-orange?logo=rust&logoColor=white" alt="Rust 1.92+">
-  <img src="https://img.shields.io/badge/tests-109%20passing-brightgreen" alt="109 tests passing">
+  <img src="https://img.shields.io/badge/tests-113%20passing-brightgreen" alt="113 tests passing">
   <img src="https://img.shields.io/badge/binary-~999%20KB-informational" alt="Binary size: about 999 KB">
   <a href="#license"><img src="https://img.shields.io/github/license/akrmz/paws-on-screen?color=green" alt="License: MIT"></a>
 </p>
@@ -257,7 +257,7 @@ packaging/             Inno Setup installer, Windows .ico/.rc, Linux .desktop & 
 ```
 
 ```sh
-cargo test                                                        # 109 tests (unit + integration + perf)
+cargo test                                                        # 113 tests (unit + integration + perf)
 cargo clippy --all-targets -- -D warnings                         # Windows
 cargo clippy --target x86_64-unknown-linux-gnu --all-targets      # Linux
 cargo clippy --target aarch64-apple-darwin --all-targets          # macOS
