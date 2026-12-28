@@ -37,7 +37,7 @@ softbuffer = { version = "0.4.8", default-features = false, features = [
 ] }
 
 [target.'cfg(windows)'.dependencies]
-tray-icon = { version = "0.28.0", default-features = false }
+tray-icon = { version = "0.29.0", default-features = false }
 muda = { version = "0.22.3", default-features = false }
 global-hotkey = "0.11.0"
 windows = { version = "0.101.0", features = [
@@ -57,7 +57,7 @@ windows = { version = "0.101.0", features = [
 # CoreGraphics bindings for the transparent overlay, cursor polling, window
 # enumeration and fullscreen detection.
 [target.'cfg(target_os = "macos")'.dependencies]
-tray-icon = { version = "0.28.0", default-features = false }
+tray-icon = { version = "0.29.0", default-features = false }
 muda = { version = "0.22.3", default-features = false }
 global-hotkey = "0.11.0"
 objc2 = "0.6.5"
